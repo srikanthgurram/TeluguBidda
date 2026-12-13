@@ -1,0 +1,16 @@
+# Drupal -> WordPress 301 redirects for telugubidda.in
+# Paste ABOVE the '# BEGIN WordPress' block in your .htaccess.
+
+<IfModule mod_rewrite.c>
+RewriteEngine On
+
+# Old article URLs: /content/<slug> -> /<slug>
+RewriteRule ^content/(.+?)/?$ /$1/ [R=301,L,NE]
+
+# Old taxonomy URLs: /tags/<slug> -> /tag/<slug>
+RewriteRule ^tags/(.+?)/?$ /tag/$1/ [R=301,L,NE]
+
+# Drupal feed -> WordPress feed
+RewriteRule ^rss\.xml$ /feed/ [R=301,L]
+
+</IfModule>

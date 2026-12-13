@@ -1,0 +1,17 @@
+sites/default/files/Garimella
+sites/default/files/Garimella
+sites/default/files/Madhavapeddi
+sites/default/files/N.G.Ranga
+sites/default/files/Sarojini
+sites/default/files/Tummala
+sites/default/files/Vavilala
+sites/default/files/gottipati
+sites/default/files/indian
+sites/default/files/pictures/Goddess
+sites/default/files/sankranti
+sites/default/files/songs/Kavitaa!
+sites/default/files/songs/Ninnati
+sites/default/files/songs/O
+sites/default/files/songs/Raavanaasura
+sites/default/files/songs/Samdhyaa
+sites/default/files/songs/Tudi

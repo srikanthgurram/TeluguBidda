@@ -1,0 +1,224 @@
+# telugubidda.in — Drupal 7 → WordPress migration
+
+Everything needed to rebuild the site on Hostinger. **The content and all media
+are already rescued from GoDaddy** — nothing further is needed from the old host.
+
+## What's in this folder
+
+| File | What it is |
+|---|---|
+| `telugubidda.wxr` | 1,366 posts ready to import into WordPress (4.5 MB) |
+| `telugubidda-uploads.zip` | All 237 images/MP3s/fonts from the old site (59 MB) |
+| `files/` | Same media, unzipped |
+| `redirects.htaccess` | 301 rules so old Google-indexed URLs keep working |
+| `drupal-nid-redirect.php` | Handles legacy `/node/123` links |
+| `convert.py` | The converter, re-runnable against the SQL dump |
+
+## What was migrated
+
+| Category | Posts |
+|---|---|
+| సామెతలు (proverbs) | 726 |
+| తెలుగు పద్యాలు (poems, with తాత్పర్యము) | 194 |
+| జాతీయాలు (idioms) | 144 |
+| చరిత్రలో ఈరోజు (on this day) | 127 |
+| వ్యాసాలు (essays + articles) | 93 |
+| ముగ్గులు (rangoli photos) | 58 |
+| కవితలు, పాటలు, pages, featured | 6 |
+| Slider images | 18 (imported as **drafts** — homepage slideshow, not articles) |
+
+Also: 327 tags, 11 categories, Telugu URL slugs preserved exactly as Drupal had them.
+
+## Steps
+
+### 1. Install WordPress on Hostinger
+Use hPanel → Auto Installer → WordPress. Set the site language to English
+(Telugu content works regardless) and pick any clean theme —
+**Astra**, **GeneratePress**, or **Kadence** all handle Telugu script well.
+
+### 2. Upload the media *before* importing
+Via hPanel File Manager or FTP, upload so the result is:
+
+``` 
+public_html/wp-content/uploads/telugubidda/...
+```
+
+Easiest: upload `telugubidda-uploads.zip` into `wp-content/uploads/`, extract it
+there, then rename the extracted `files` folder to `telugubidda`.
+
+Verify one image loads before continuing:
+`https://telugubidda.in/wp-content/uploads/telugubidda/Gidugu01.jpg`
+
+### 3. Set permalinks
+**Settings → Permalinks → Post name** (`/%postname%/`).
+
+Do this *before* importing so slugs land correctly.
+
+### 4. Import the content
+**Tools → Import → WordPress** (install the importer when prompted), upload
+`telugubidda.wxr`.
+
+- Assign posts to your admin user
+- **Leave "Download and import file attachments" UNCHECKED** — the media is
+  already in place from step 2, and checking it would try to re-download from
+  the dead GoDaddy site
+
+The file is 4.5 MB. If the import times out partway, just run it again — the
+importer skips posts it already created.
+
+### 5. Add the redirects
+Append the contents of `redirects.htaccess` to `public_html/.htaccess`,
+**above** the `# BEGIN WordPress` line.
+
+Then upload `drupal-nid-redirect.php` to `wp-content/mu-plugins/`
+(create that folder if it doesn't exist). It activates automatically — no
+plugin screen needed.
+
+### 6. Point the domain
+In your domain registrar, change the nameservers to Hostinger's. Do this only
+once steps 1–5 check out, since it's the switch that makes the new site live.
+Then issue a free SSL certificate in hPanel — **the current site's certificate
+is expired**, so this is worth fixing.
+
+## Step 7 — Homepage, menu & search
+
+The `telugubidda-home` plugin (v5) builds an engaging homepage for you so you
+don't have to assemble it by hand. It uses a **clean, light theme matched to your
+brand** — firebrick red `#b22222` (the same red as your old site) + logo-gold on
+white — and shows your **తెలుగు బిడ్డ logo**:
+- **Slim brand bar** at the top: the logo + site name on the left, your menu on
+  the right. The logo also appears centered in the hero.
+- **Logo + favicon set automatically:** on activation the plugin loads the bundled
+  logo/favicon (in `telugubidda-home/assets/`) into the Media Library, sets the
+  browser-tab **favicon** (site icon) and, on themes that support it, the site
+  logo. To change the logo later, replace `assets/logo1_0.png` or use
+  Appearance → Customize → Site Identity.
+- **Hero** with the logo, site title, search box and "surprise me" button.
+- **🏛 చరిత్రలో తెలుగు మహనీయులు** — a showcase carousel of 18 famous Telugu
+  personalities (అల్లూరి సీతారామరాజు, పొట్టి శ్రీరాములు, సరోజినీ నాయుడు, పింగళి
+  వెంకయ్య, కొమురం భీమ్‌, …), each a framed portrait with name, life-dates and a
+  short brief; the name/portrait links to a search for that person. The list and
+  the bios live in `tb_home_personalities()` in the plugin — edit there to fix a
+  bio, reorder, or swap in a higher-resolution image (drop the file into
+  `wp-content/uploads/telugubidda/` and update the filename).
+- **నేటి విశేషాలు** — a proverb, poem and idiom that change every day at midnight
+  (deterministic by date, no cron needed), showing real content.
+- **Animated counters** (726 సామెతలు, 194 పద్యాలు, …) that count up on scroll.
+- **Category tiles** with live counts and recent links; ముగ్గులు shows thumbnails.
+- **ముగ్గుల చిత్రమాలిక** — a photo gallery of your rangoli images.
+- **ఇటీవలి టపాలు** — latest posts, updates automatically when you publish.
+- **🎲 Surprise me** button (`/?tb_random=1`) that jumps to a random post.
+
+Caches (slides, per-category ID lists) refresh automatically whenever you save a
+post, so new content shows up on its own.
+
+**Install (either way):**
+- *Upload:* WordPress admin → **Plugins → Add New → Upload Plugin** →
+  choose `telugubidda-home.zip` → Install → **Activate**.
+- *File Manager:* upload the `telugubidda-home` folder into
+  `wp-content/plugins/`, then **Activate** it under Plugins.
+
+**What activation does automatically** (all safe / reversible):
+1. Creates a Page "హోమ్" containing the `[telugubidda_home]` shortcode.
+2. Sets it as the front page — but only if you hadn't already chosen one.
+3. Creates a **Telugu Bidda Menu** from your categories and assigns it to the
+   theme's primary menu location if that spot is empty.
+
+**Then check two things:**
+- Visit the site — the new homepage should show. If not, go to
+  **Settings → Reading** and set "Your homepage displays → A static page → హోమ్".
+- **Appearance → Menus**: confirm "Telugu Bidda Menu" is assigned to a display
+  location (tick the box at the bottom). If your theme is a **block theme**
+  (e.g. Twenty Twenty-Four), menus live in **Appearance → Editor** instead —
+  add a Navigation block and pick the menu there.
+
+Search works out of the box (the hero box and any theme search box query all
+Telugu content). To reorder or restyle the homepage, edit `tb_home_categories()`
+and the CSS in `telugubidda-home/telugubidda-home.php`.
+
+> If you already have an **older version** of the home plugin installed, replace
+> it with the current `telugubidda-home.zip` (**v5**) to get the clean brand
+> re-skin, the logo + favicon, the personalities showcase carousel, and the
+> contribute call-to-action and community/contributor sections. Deactivate +
+> delete the old one, upload the new zip, activate. Your
+> homepage page and menu are left intact.
+
+## Step 8 — Collaboration & engagement
+
+Turns the site from one author into a community: visitors can **contribute
+content, comment, like and share** — every submission is held for your approval.
+Delivered by the `telugubidda-collab` plugin.
+
+**Install order matters:** activate `telugubidda-home` **first** (it creates the
+menu), then install `telugubidda-collab.zip` the same way (Plugins → Add New →
+Upload). On activation it creates two pages — **రాయండి** (`/submit-telugubidda/`)
+and **మా సభ్యులు** (`/contributors-telugubidda/`) — and adds them to your menu.
+
+**What visitors can now do:**
+- **Contribute** — the రాయండి page has a form to submit a సామెత, పద్యం (with
+  తాత్పర్యము), జాతీయం, వ్యాసం, or a ముగ్గు photo. No login; just name + email. Each
+  submission arrives as **Pending** under Posts → Pending for you to review; you
+  get an email. Approving it publishes it, credited "✍ అందించినవారు: &lt;name&gt;",
+  formatted exactly like your imported content. The contributor is emailed when it
+  goes live.
+- **Comment** — see "Open comments" below.
+- **Like & share** — every post gets a "❤ నచ్చింది" button and WhatsApp / Facebook
+  / Telegram / copy-link buttons automatically (no post editing needed).
+- **Get recognised** — the మా సభ్యులు page ranks top contributors, and the
+  homepage shows a contribute call-to-action plus a members' leaderboard and a
+  community ముగ్గులు gallery once submissions come in.
+
+**One-time setup after activating:**
+1. **Open comments on old posts** — the 1,366 imported posts were imported with
+   comments closed. Go to **Settings → Telugu Bidda** and click *"అన్ని టపాలపై
+   కామెంట్‌లు తెరవండి"*. (New posts already default to comments-on + moderation.)
+2. **Email delivery (important)** — shared Hostinger `wp_mail` often fails or spams.
+   Install an **SMTP** plugin (e.g. *WP Mail SMTP*) and point it at a Hostinger
+   mailbox, so submission and approval emails actually arrive.
+3. **Spam protection** — install and activate the free **Akismet** plugin (needs a
+   free API key). The submission form already has a honeypot, a time-trap, a human
+   check and per-IP rate limiting, but Akismet adds real spam scoring for comments.
+4. **Discussion settings** — the plugin sets sensible defaults (hold comments for
+   moderation, require name + email, no links). Confirm under **Settings →
+   Discussion** if you want to adjust.
+
+**Moderation flow:** Posts → Pending (or the "సభ్యుల సమర్పణలు" dashboard widget)
+→ open a submission → **Publish** (or trash spam). That's it.
+
+**Safety notes:** photo uploads are strictly validated (real JPG/PNG/WEBP only,
+SVG rejected, 5 MB cap) and stay unpublished until you approve them. To change
+which content types are open, edit `tb_collab_types()` in
+`telugubidda-collab/telugubidda-collab.php`.
+
+## After it's live
+
+- Sitemap + SEO: install **Rank Math** or **Yoast**, submit the new sitemap in
+  Google Search Console.
+- The old site had no comments (zero in the database), so comments are set to
+  closed on all imported posts. Change in Settings → Discussion if you want them.
+- The 18 slider drafts: publish, delete, or wire into a slider plugin as you like.
+- Songs use WordPress's built-in `[audio]` shortcode and will render a player.
+
+## Known gaps
+
+- **`Juletræet.jpg`** is referenced by one post but was already returning 404 on
+  the live Drupal site — it's a leftover from a demo module, not real content.
+- **Media Library**: files are uploaded directly rather than registered as
+  attachment posts, so they display in posts but won't be listed under
+  Media → Library. If you want them listed, the free **Add From Server** or
+  **Media Sync** plugin will scan the folder and register them.
+- **Users**: the 4 accounts that authored content (`admin`, `srividya`,
+  `pradeep`, `sudhakar`) are recreated on import with their email addresses, and
+  posts stay attributed to the right author. Passwords do **not** carry over —
+  Drupal's hashes aren't readable by WordPress — so each will need to use
+  "Lost your password?" once. Check their roles after import; the importer
+  creates them as Subscribers by default.
+
+## Re-running the conversion
+
+```bash
+python3 convert.py /path/to/i2732327_drup6.sql
+```
+
+Content-type→category mapping is the `TYPE_CATEGORY` dict near the top; the
+per-type content assembly is `build_content()`.

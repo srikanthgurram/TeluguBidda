@@ -1,0 +1,27 @@
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# --- Build outputs ---
+# Zips are rebuilt from files/ and the plugin folders
+*.zip
+
+# --- Data that must never be committed ---
+# Drupal database dump (contains user data)
+*.sql
+*.sql.gz
+# Secrets / local config
+.env
+.env.*
+wp-config.php
+.claude/settings.local.json
