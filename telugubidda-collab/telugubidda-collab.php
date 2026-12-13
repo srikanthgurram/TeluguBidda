@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: Telugu Bidda Collaboration
- * Description: Lets visitors contribute proverbs/poems/idioms/essays and ముగ్గులు photos (moderated), comment, like and share — turning telugubidda.in into a community. Provides [telugubidda_submit] and [telugubidda_contributors]; adds like + share to posts. Pairs with the Telugu Bidda Home plugin.
- * Version: 1.1
+ * Description: Lets visitors contribute proverbs/poems/idioms/essays and ముగ్గులు photos (moderated), comment, like and share — turning telugubidda.in into a community. Members can sign up as Contributors and write in the full editor; every post still needs admin approval. Provides [telugubidda_submit] and [telugubidda_contributors]; adds like + share to posts. Pairs with the Telugu Bidda Home plugin.
+ * Version: 1.4
  * Author: telugubidda.in migration
  */
 
@@ -57,6 +57,42 @@ function tb_collab_term($slug) {
     return $t;
 }
 
+/**
+ * True for a logged-in member who can write but not publish (the Contributor
+ * role, or any custom role like it). These users get the simplified admin.
+ */
+function tb_collab_is_writer($user = null) {
+    if (!$user) {
+        $user = wp_get_current_user();
+    }
+    return ($user instanceof WP_User) && $user->exists()
+        && user_can($user, 'edit_posts') && !user_can($user, 'publish_posts');
+}
+
+/** Credit name for a contributed post: live account name first, then the stored name. */
+function tb_collab_credit_name($post_id) {
+    $uid = (int) get_post_meta($post_id, '_tb_contributor_user', true);
+    if ($uid) {
+        $u = get_userdata($uid);
+        if ($u && $u->display_name !== '') {
+            return $u->display_name;
+        }
+    }
+    return (string) get_post_meta($post_id, '_tb_contributor_name', true);
+}
+
+/** Email to notify for a contributed post: account email first, then the guest email. */
+function tb_collab_credit_email($post_id) {
+    $uid = (int) get_post_meta($post_id, '_tb_contributor_user', true);
+    if ($uid) {
+        $u = get_userdata($uid);
+        if ($u && is_email($u->user_email)) {
+            return $u->user_email;
+        }
+    }
+    return (string) get_post_meta($post_id, '_tb_contributor_email', true);
+}
+
 /** Best-effort client IP. */
 function tb_collab_ip() {
     return isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])) : '';
@@ -91,11 +127,17 @@ function tb_collab_submit_form() {
     $b = wp_rand(1, 9);
     $sum_hash = wp_hash($a + $b . '|tb_sum');
 
+    $logged_in = is_user_logged_in();
+
     ob_start();
     echo tb_collab_assets();
     ?>
     <div class="tbc">
       <?php echo $banner; ?>
+      <?php echo tb_collab_member_box(); ?>
+      <?php if (!$logged_in || current_user_can('edit_posts')) : ?>
+        <h3 class="tbc-quick-h"><?php echo $logged_in ? 'ముగ్గు ఫొటో లేదా చిన్న రచన పంపండి' : 'ఖాతా లేకుండానే పంపండి'; ?></h3>
+      <?php endif; ?>
       <form class="tbc-form" method="post" enctype="multipart/form-data" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
         <input type="hidden" name="action" value="tb_submit">
         <?php wp_nonce_field('tb_submit', 'tb_nonce'); ?>
@@ -136,6 +178,9 @@ function tb_collab_submit_form() {
           <input type="text" name="tb_tags" class="tbc-input" maxlength="200">
         </label>
 
+        <?php if ($logged_in) : ?>
+          <p class="tbc-note">✍ <strong><?php echo esc_html(wp_get_current_user()->display_name); ?></strong> పేరుతో పంపుతున్నారు.</p>
+        <?php else : ?>
         <div class="tbc-row">
           <label class="tbc-label" data-show="all">మీ పేరు *
             <input type="text" name="tb_name" class="tbc-input" maxlength="100" required>
@@ -148,6 +193,7 @@ function tb_collab_submit_form() {
         <label class="tbc-label tbc-sum" data-show="all"><?php echo (int) $a; ?> + <?php echo (int) $b; ?> = ? *
           <input type="text" name="tb_sum" class="tbc-input" inputmode="numeric" required>
         </label>
+        <?php endif; ?>
 
         <button type="submit" class="tbc-btn">సమర్పించండి</button>
         <p class="tbc-note">మీ రచన మా బృందం సమీక్షించిన తర్వాత మీ పేరుతో ప్రచురితమవుతుంది.</p>
@@ -158,6 +204,34 @@ function tb_collab_submit_form() {
     return ob_get_clean();
 }
 add_shortcode('telugubidda_submit', 'tb_collab_submit_form');
+
+/** Top-of-page box: sign up / log in for visitors, "write in the full editor" for members. */
+function tb_collab_member_box() {
+    if (is_user_logged_in()) {
+        if (!current_user_can('edit_posts')) {
+            return ''; // e.g. a subscriber: they can still use the form below
+        }
+        return '<div class="tbc-member">'
+             . '<div class="tbc-member-txt"><strong>పూర్తి ఎడిటర్‌తో రాయండి</strong>'
+             . '<span>శీర్షికలు, బోల్డ్, కోట్‌లు, జాబితాలతో వ్యాసాలు, కవితలు రాయండి. సమీక్ష తర్వాత ప్రచురితమవుతాయి.</span></div>'
+             . '<div class="tbc-member-btns">'
+             . '<a class="tbc-btn tbc-btn-inline" href="' . esc_url(admin_url('post-new.php')) . '">✍ కొత్త రచన</a>'
+             . '<a class="tbc-btn-ghost" href="' . esc_url(admin_url('edit.php')) . '">నా రచనలు</a>'
+             . '</div></div>';
+    }
+
+    $login = wp_login_url(admin_url('post-new.php'));
+    $html  = '<div class="tbc-member">'
+           . '<div class="tbc-member-txt"><strong>సభ్యులుగా చేరండి</strong>'
+           . '<span>ఉచిత ఖాతాతో పూర్తి ఎడిటర్‌లో రాయండి, మీ రచనలన్నీ ఒకే చోట చూసుకోండి. ప్రతి రచన సమీక్ష తర్వాతే ప్రచురితమవుతుంది.</span></div>'
+           . '<div class="tbc-member-btns">';
+    if (get_option('users_can_register')) {
+        $html .= '<a class="tbc-btn tbc-btn-inline" href="' . esc_url(wp_registration_url()) . '">ఖాతా తెరవండి</a>';
+    }
+    $html .= '<a class="tbc-btn-ghost" href="' . esc_url($login) . '">లాగిన్</a>'
+           . '</div></div>';
+    return $html;
+}
 
 /* ============================================================ submission handler */
 
@@ -188,11 +262,15 @@ function tb_collab_handle() {
     if ($ts === 0 || (time() - $ts) < 3 || (time() - $ts) > 7200) {
         tb_collab_bounce('spam');
     }
-    // human check
-    $sum = isset($_POST['tb_sum']) ? (int) $_POST['tb_sum'] : -1;
-    $hash = isset($_POST['tb_sum_hash']) ? (string) $_POST['tb_sum_hash'] : '';
-    if (!hash_equals(wp_hash($sum . '|tb_sum'), $hash)) {
-        tb_collab_bounce('spam');
+    $member = is_user_logged_in() ? wp_get_current_user() : null;
+
+    // human check (members already proved themselves at sign-up)
+    if (!$member) {
+        $sum = isset($_POST['tb_sum']) ? (int) $_POST['tb_sum'] : -1;
+        $hash = isset($_POST['tb_sum_hash']) ? (string) $_POST['tb_sum_hash'] : '';
+        if (!hash_equals(wp_hash($sum . '|tb_sum'), $hash)) {
+            tb_collab_bounce('spam');
+        }
     }
     // rate limit: 5 / hour / IP
     $rk = 'tb_rl_' . md5(tb_collab_ip());
@@ -215,6 +293,10 @@ function tb_collab_handle() {
     $tags    = isset($_POST['tb_tags']) ? sanitize_text_field(wp_unslash($_POST['tb_tags'])) : '';
     $name    = isset($_POST['tb_name']) ? sanitize_text_field(wp_unslash($_POST['tb_name'])) : '';
     $email   = isset($_POST['tb_email']) ? sanitize_email(wp_unslash($_POST['tb_email'])) : '';
+    if ($member) {
+        $name  = $member->display_name;
+        $email = $member->user_email;
+    }
 
     if ($title === '' || $name === '') {
         tb_collab_bounce('fields');
@@ -223,7 +305,9 @@ function tb_collab_handle() {
         tb_collab_bounce('email');
     }
 
-    // insert as pending first so we can attach an uploaded image to it
+    // insert as pending first so we can attach an uploaded image to it.
+    // The flag stops the "submitted for review" hook below from emailing twice.
+    $GLOBALS['tb_collab_form_submit'] = true;
     $cat = tb_collab_term($cfg['cat']);
     $post_id = wp_insert_post(array(
         'post_title'   => $title,
@@ -278,7 +362,12 @@ function tb_collab_handle() {
     // contributor identity in postmeta (never trust an author id)
     update_post_meta($post_id, '_tb_contributor', 1);
     update_post_meta($post_id, '_tb_contributor_name', $name);
-    update_post_meta($post_id, '_tb_contributor_email', $email);
+    if ($member) {
+        // account email is read live from the user, so it isn't copied here
+        update_post_meta($post_id, '_tb_contributor_user', (int) $member->ID);
+    } else {
+        update_post_meta($post_id, '_tb_contributor_email', $email);
+    }
     update_post_meta($post_id, '_tb_submitted_ip', tb_collab_ip());
 
     set_transient($rk, $count + 1, HOUR_IN_SECONDS);
@@ -314,11 +403,51 @@ function tb_collab_handle_image($post_id) {
     require_once ABSPATH . 'wp-admin/includes/file.php';
     require_once ABSPATH . 'wp-admin/includes/media.php';
 
+    $clean = tb_collab_clean_image($f['tmp_name']);
+    if (is_wp_error($clean)) {
+        return $clean;
+    }
+    clearstatcache(true, $f['tmp_name']);
+    $_FILES['tb_image']['size'] = filesize($f['tmp_name']);
+
     add_filter('upload_mimes', 'tb_collab_only_images', 99);
     $att_id = media_handle_upload('tb_image', $post_id);
     remove_filter('upload_mimes', 'tb_collab_only_images', 99);
 
     return $att_id;
+}
+
+/**
+ * Re-encode an uploaded photo in place: turn it upright, shrink it to at most 2000px
+ * and save it again. Re-saving through GD drops all EXIF data, including the GPS
+ * position phones store (a ముగ్గు photo would otherwise publish the sender's home location).
+ * Without the exif extension we can't read the orientation, so the photo is left as it
+ * is rather than saved sideways.
+ */
+function tb_collab_clean_image($path) {
+    if (!function_exists('exif_read_data') || !function_exists('imagecreatetruecolor')) {
+        return true;
+    }
+    require_once ABSPATH . 'wp-admin/includes/image.php';
+    $only_gd = function () { return array('WP_Image_Editor_GD'); };
+    add_filter('wp_image_editors', $only_gd, 99);
+    $ed = wp_get_image_editor($path);
+    remove_filter('wp_image_editors', $only_gd, 99);
+    if (is_wp_error($ed)) {
+        return true; // e.g. this server's GD can't write WEBP: keep the file as sent
+    }
+    if (method_exists($ed, 'maybe_exif_rotate')) {
+        $ed->maybe_exif_rotate();
+    }
+    $ed->resize(2000, 2000, false); // an error here only means it is already small enough
+    $ed->set_quality(85);
+    $info  = @getimagesize($path);
+    $mime  = $info ? $info['mime'] : 'image/jpeg';
+    $saved = $ed->save($path . '.tbclean', $mime);
+    if (is_wp_error($saved) || empty($saved['path']) || !@rename($saved['path'], $path)) {
+        return new WP_Error('clean', 'could not process image');
+    }
+    return true;
 }
 
 function tb_collab_only_images($m) {
@@ -347,7 +476,7 @@ function tb_collab_post_extras($content) {
     $extra = '';
 
     // contributor credit
-    $name = get_post_meta($post_id, '_tb_contributor_name', true);
+    $name = get_post_meta($post_id, '_tb_contributor', true) ? tb_collab_credit_name($post_id) : '';
     if ($name) {
         $extra .= '<p class="tbc-credit">✍ అందించినవారు: <strong>' . esc_html($name) . '</strong></p>';
     }
@@ -420,13 +549,19 @@ function tb_collab_contributors($atts) {
     $rows = get_transient('tb_contributors');
     if ($rows === false) {
         global $wpdb;
+        // One row per person: members are grouped by account (so a renamed
+        // member keeps their count), guests by the name they typed.
         $rows = $wpdb->get_results(
-            "SELECT pm.meta_value AS name, COUNT(*) AS cnt
-               FROM {$wpdb->postmeta} pm
-               JOIN {$wpdb->posts} p ON p.ID = pm.post_id
-              WHERE pm.meta_key = '_tb_contributor_name'
-                AND p.post_status = 'publish'
-              GROUP BY pm.meta_value
+            "SELECT MAX(COALESCE(u.display_name, nm.meta_value)) AS name, COUNT(*) AS cnt
+               FROM {$wpdb->posts} p
+               JOIN {$wpdb->postmeta} c  ON c.post_id = p.ID AND c.meta_key = '_tb_contributor'
+          LEFT JOIN {$wpdb->postmeta} um ON um.post_id = p.ID AND um.meta_key = '_tb_contributor_user'
+          LEFT JOIN {$wpdb->users} u     ON u.ID = um.meta_value
+          LEFT JOIN {$wpdb->postmeta} nm ON nm.post_id = p.ID AND nm.meta_key = '_tb_contributor_name'
+              WHERE p.post_status = 'publish'
+                AND p.post_type = 'post'
+              GROUP BY COALESCE(CONCAT('u:', u.ID), CONCAT('n:', nm.meta_value))
+             HAVING name IS NOT NULL AND name <> ''
               ORDER BY cnt DESC
               LIMIT 100"
         );
@@ -476,14 +611,323 @@ add_action('save_post', function () {
 // notify a contributor when their post goes live
 add_action('transition_post_status', 'tb_collab_on_publish', 10, 3);
 function tb_collab_on_publish($new, $old, $post) {
-    if ($new === 'publish' && $old !== 'publish') {
-        $email = get_post_meta($post->ID, '_tb_contributor_email', true);
+    if ($new === 'publish' && $old !== 'publish' && get_post_meta($post->ID, '_tb_contributor', true)) {
+        $email = tb_collab_credit_email($post->ID);
         if ($email && is_email($email)) {
             wp_mail($email, 'మీ రచన ప్రచురితమైంది 🎉',
                 "నమస్కారం,\n\nమీరు అందించిన \"" . get_the_title($post->ID) . "\" ఇప్పుడు telugubidda.in లో ప్రచురితమైంది:\n" . get_permalink($post->ID) . "\n\nధన్యవాదాలు!\nTelugu Bidda");
         }
     }
 }
+
+/* ============================================================ members: sign-up */
+
+/*
+ * Registration itself is WordPress's own (wp-login.php?action=register), switched
+ * on under Settings → General or from this plugin's settings page. WordPress emails
+ * a set-password link, so an account only works once its email is confirmed.
+ * Below: light bot protection, and every self-registered account is a Contributor.
+ */
+
+add_action('register_form', 'tb_collab_register_fields');
+function tb_collab_register_fields() {
+    $ts = time();
+    echo '<input type="hidden" name="tb_reg_ts" value="' . (int) $ts . '">';
+    echo '<input type="hidden" name="tb_reg_sig" value="' . esc_attr(wp_hash($ts . '|tb_reg')) . '">';
+    // honeypot: real users never see or fill this
+    echo '<p style="position:absolute;left:-9999px;height:0;overflow:hidden" aria-hidden="true">'
+       . '<label>Website<input type="text" name="tb_reg_site" tabindex="-1" autocomplete="off"></label></p>';
+}
+
+add_filter('registration_errors', 'tb_collab_register_check', 10, 3);
+function tb_collab_register_check($errors, $login, $email) {
+    $fail = false;
+    if (!empty($_POST['tb_reg_site'])) {
+        $fail = true; // honeypot filled
+    }
+    $ts  = isset($_POST['tb_reg_ts']) ? (int) $_POST['tb_reg_ts'] : 0;
+    $sig = isset($_POST['tb_reg_sig']) ? (string) $_POST['tb_reg_sig'] : '';
+    if (!$ts || !hash_equals(wp_hash($ts . '|tb_reg'), $sig)) {
+        $fail = true; // form not loaded from this site
+    } elseif ((time() - $ts) < 4 || (time() - $ts) > DAY_IN_SECONDS) {
+        $fail = true; // too fast for a person, or a stale page
+    }
+    if ($fail) {
+        $errors->add('tb_spam', 'క్షమించండి, మీ నమోదును ధృవీకరించలేకపోయాం. పేజీని రీలోడ్ చేసి మళ్ళీ ప్రయత్నించండి.');
+    }
+    // at most 3 new accounts per IP per day
+    if ((int) get_transient('tb_reg_' . md5(tb_collab_ip())) >= 3) {
+        $errors->add('tb_rate', 'ఈ నెట్‌వర్క్ నుండి ఈరోజు ఎక్కువ ఖాతాలు తెరవబడ్డాయి. రేపు మళ్ళీ ప్రయత్నించండి.');
+    }
+    return $errors;
+}
+
+// fires only for accounts created through the public sign-up form
+add_action('register_new_user', 'tb_collab_on_register');
+function tb_collab_on_register($user_id) {
+    // Always Contributor, whatever "New User Default Role" says: a mistaken
+    // Author/Editor/Administrator default must never let strangers publish.
+    $u = new WP_User($user_id);
+    $u->set_role('contributor');
+
+    $rk = 'tb_reg_' . md5(tb_collab_ip());
+    set_transient($rk, (int) get_transient($rk) + 1, DAY_IN_SECONDS);
+}
+
+/* ============================================================ members: submit for review */
+
+// When a member presses "Submit for Review", mark the post as contributed and tell the admin.
+add_action('transition_post_status', 'tb_collab_on_pending', 10, 3);
+function tb_collab_on_pending($new, $old, $post) {
+    if ($new !== 'pending' || $old === 'pending' || $post->post_type !== 'post') {
+        return;
+    }
+    if (!empty($GLOBALS['tb_collab_form_submit'])) {
+        return; // the submission form records and notifies by itself
+    }
+    $author = get_userdata((int) $post->post_author);
+    if (!$author || user_can($author, 'publish_posts')) {
+        return; // staff moving their own posts around
+    }
+    update_post_meta($post->ID, '_tb_contributor', 1);
+    update_post_meta($post->ID, '_tb_contributor_user', (int) $author->ID);
+    update_post_meta($post->ID, '_tb_contributor_name', $author->display_name); // fallback if the account is deleted
+    delete_transient('tb_contributors');
+    tb_collab_notify_admin($post->ID, 'సభ్యుని రచన', $author->display_name, $author->user_email);
+}
+
+/* ============================================================ members: simple admin */
+
+// After login, send members to their own posts instead of the dashboard.
+add_filter('login_redirect', 'tb_collab_login_redirect', 10, 3);
+function tb_collab_login_redirect($redirect_to, $requested, $user) {
+    if (tb_collab_is_writer($user) && ($requested === '' || $requested === admin_url() || $redirect_to === admin_url())) {
+        return admin_url('edit.php');
+    }
+    return $redirect_to;
+}
+
+// The dashboard means nothing to a member: send them to their posts.
+add_action('load-index.php', function () {
+    if (tb_collab_is_writer()) {
+        wp_safe_redirect(admin_url('edit.php'));
+        exit;
+    }
+});
+
+// Leave members only Posts and Profile in the admin menu.
+add_action('admin_menu', function () {
+    if (!tb_collab_is_writer()) {
+        return;
+    }
+    remove_menu_page('index.php');
+    remove_menu_page('edit-comments.php');
+    remove_menu_page('tools.php');
+}, 999);
+
+// Members see only their own posts in the list, not the whole site's.
+add_action('pre_get_posts', function ($q) {
+    global $pagenow;
+    if (is_admin() && $q->is_main_query() && $pagenow === 'edit.php' && tb_collab_is_writer()) {
+        $q->set('author', get_current_user_id());
+    }
+});
+add_filter('views_edit-post', function ($views) {
+    return tb_collab_is_writer() ? array() : $views; // site-wide counts would confuse
+});
+
+// Trim the admin bar for members.
+add_action('admin_bar_menu', function ($bar) {
+    if (!tb_collab_is_writer()) {
+        return;
+    }
+    $bar->remove_node('wp-logo');
+    $bar->remove_node('comments');
+    $bar->remove_node('dashboard');
+}, 999);
+
+// Point members back to the guest form for ముగ్గు photos (the Contributor role can't upload).
+add_action('admin_notices', function () {
+    $screen = function_exists('get_current_screen') ? get_current_screen() : null;
+    if (!$screen || $screen->id !== 'edit-post' || !tb_collab_is_writer()) {
+        return;
+    }
+    $photos = tb_collab_member_photos()
+        ? 'ఫొటో చేర్చాలంటే ఎడిటర్‌లో <strong>+</strong> నొక్కి <strong>Image</strong> ఎంచుకోండి (5MB లోపు, రోజుకు 10).'
+        : 'ముగ్గు ఫొటోల కోసం <a href="' . esc_url(home_url('/submit-telugubidda/')) . '">ఈ ఫారం</a> వాడండి.';
+    echo '<div class="notice notice-info"><p>రచనను రాసి <strong>Submit for Review</strong> నొక్కండి — సమీక్ష తర్వాత ప్రచురితమవుతుంది. ' . $photos . '</p></div>';
+});
+
+/* ============================================================ editor: one clean block editor */
+
+// Everyone: formatting toolbar fixed at the top (Word-like) and no welcome tour,
+// as defaults only: a user who changes them in the editor keeps their choice.
+add_action('enqueue_block_editor_assets', function () {
+    // Runs after the editor has set its own defaults (initializeEditor also runs on domReady, registered earlier).
+    wp_add_inline_script('wp-edit-post', "wp.domReady(function(){setTimeout(function(){var p=wp.data&&wp.data.dispatch('core/preferences');if(!p||!p.setDefaults){return;}"
+        . "p.setDefaults('core',{fixedToolbar:true});"
+        . "p.setDefaults('core/edit-post',{welcomeGuide:false,fixedToolbar:true});},0);});");
+});
+
+/** Blocks a member writer can use: text only (members can't upload, and essays need nothing more). */
+function tb_collab_writer_blocks() {
+    return array(
+        'core/paragraph', 'core/heading', 'core/list', 'core/list-item',
+        'core/quote', 'core/verse', 'core/separator',
+        'core/freeform', // the Classic block: posts sent through the form open in it
+    );
+}
+
+add_filter('allowed_block_types_all', function ($allowed, $context) {
+    return tb_collab_is_writer() ? tb_collab_writer_blocks() : $allowed;
+}, 10, 2);
+
+// Members: no pattern library, Openverse images or code view, which only distract.
+add_filter('block_editor_settings_all', function ($settings) {
+    if (!tb_collab_is_writer()) {
+        return $settings;
+    }
+    $settings['__experimentalBlockPatterns']          = array();
+    $settings['__experimentalBlockPatternCategories'] = array();
+    $settings['enableOpenverseMediaCategory']         = false;
+    $settings['codeEditingEnabled']                   = false;
+    return $settings;
+});
+add_filter('should_load_remote_block_patterns', function ($load) {
+    return tb_collab_is_writer() ? false : $load;
+});
+
+// Members: hide Yoast SEO entirely (box, sidebar, scores, pop-ups). SEO is the admin's job;
+// the admin still sees Yoast as before.
+add_filter('wpseo_use_page_analysis', function ($on) {
+    return tb_collab_is_writer() ? false : $on;
+});
+add_action('add_meta_boxes', function () {
+    if (tb_collab_is_writer()) {
+        remove_meta_box('wpseo_meta', 'post', 'normal');
+    }
+}, 100);
+add_action('admin_enqueue_scripts', function () {
+    if (!tb_collab_is_writer()) {
+        return;
+    }
+    $is_yoast = function ($h) {
+        return stripos($h, 'yoast') !== false || stripos($h, 'wpseo') === 0 || stripos($h, 'wp-seo') === 0;
+    };
+    foreach (wp_scripts()->queue as $h) {
+        if ($is_yoast($h)) { wp_dequeue_script($h); }
+    }
+    foreach (wp_styles()->queue as $h) {
+        if ($is_yoast($h)) { wp_dequeue_style($h); }
+    }
+}, 999);
+add_action('admin_bar_menu', function ($bar) {
+    if (tb_collab_is_writer()) {
+        $bar->remove_node('wpseo-menu');
+    }
+}, 999);
+
+/* ============================================================ members: photos in posts */
+
+/** Admin switch (on by default): may member writers add photos to their posts? */
+function tb_collab_member_photos() {
+    return get_option('tb_member_photos', '1') === '1';
+}
+
+// Grant upload_files to writers on the fly (no change stored in the role, so turning
+// the switch off or removing the plugin takes it away again). Reads $allcaps directly:
+// calling user_can() here would loop back into this filter.
+add_filter('user_has_cap', function ($allcaps) {
+    if (!empty($allcaps['edit_posts']) && empty($allcaps['publish_posts']) && tb_collab_member_photos()) {
+        $allcaps['upload_files'] = true;
+    }
+    return $allcaps;
+});
+
+// Writers may upload photos only.
+add_filter('upload_mimes', function ($mimes, $user = null) {
+    $u = $user ? get_userdata(is_object($user) ? $user->ID : $user) : wp_get_current_user();
+    return ($u && tb_collab_is_writer($u)) ? tb_collab_only_images($mimes) : $mimes;
+}, 99, 2);
+
+// Writers: at most 5MB a photo, 10 a day; every photo is cleaned like the guest form's.
+add_filter('wp_handle_upload_prefilter', function ($file) {
+    if (!tb_collab_is_writer() || !empty($file['error'])) {
+        return $file;
+    }
+    if ($file['size'] > 5 * 1024 * 1024) {
+        $file['error'] = 'ఫొటో 5MB లోపు ఉండాలి.';
+        return $file;
+    }
+    $info = @getimagesize($file['tmp_name']);
+    if ($info === false || !in_array($info[2], array(IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP), true)) {
+        $file['error'] = 'JPG, PNG లేదా WEBP ఫొటోలు మాత్రమే.';
+        return $file;
+    }
+    $today = get_posts(array(
+        'post_type' => 'attachment', 'post_status' => 'any', 'author' => get_current_user_id(),
+        'date_query' => array(array('after' => '24 hours ago')), 'fields' => 'ids', 'posts_per_page' => 10,
+        'no_found_rows' => true,
+    ));
+    if (count($today) >= 10) {
+        $file['error'] = 'ఈ రోజుకు ఫొటోల పరిమితి (10) దాటింది. రేపు మళ్ళీ ప్రయత్నించండి.';
+        return $file;
+    }
+    $clean = tb_collab_clean_image($file['tmp_name']);
+    if (is_wp_error($clean)) {
+        $file['error'] = 'ఫొటోను ప్రాసెస్ చేయలేకపోయాం. మరో ఫొటో ప్రయత్నించండి.';
+        return $file;
+    }
+    clearstatcache(true, $file['tmp_name']);
+    $file['size'] = filesize($file['tmp_name']);
+    return $file;
+});
+
+// Writers see only their own photos in the media picker and list.
+add_filter('ajax_query_attachments_args', function ($q) {
+    if (tb_collab_is_writer()) {
+        $q['author'] = get_current_user_id();
+    }
+    return $q;
+});
+add_action('pre_get_posts', function ($q) {
+    global $pagenow;
+    if (is_admin() && $q->is_main_query() && $pagenow === 'upload.php' && tb_collab_is_writer()) {
+        $q->set('author', get_current_user_id());
+    }
+});
+// Photos are added from inside the editor; a separate Media menu would only confuse.
+add_action('admin_menu', function () {
+    if (tb_collab_is_writer()) {
+        remove_menu_page('upload.php');
+    }
+}, 999);
+
+// The image block, for writers allowed to add photos.
+add_filter('allowed_block_types_all', function ($allowed) {
+    if (tb_collab_is_writer() && tb_collab_member_photos() && is_array($allowed)) {
+        $allowed[] = 'core/image';
+    }
+    return $allowed;
+}, 20);
+
+// When a writer's post is deleted for good (a rejected submission), delete the photos
+// they uploaded into it too, so they don't stay public in the uploads folder.
+add_action('before_delete_post', function ($post_id) {
+    $post = get_post($post_id);
+    if (!$post || $post->post_type !== 'post' || !get_post_meta($post_id, '_tb_contributor', true)) {
+        return;
+    }
+    $atts = get_posts(array(
+        'post_type' => 'attachment', 'post_status' => 'any', 'post_parent' => $post_id, 'posts_per_page' => -1,
+    ));
+    foreach ($atts as $a) {
+        // the sender's own photos (guests upload as user 0); never staff images
+        if ((int) $a->post_author === (int) $post->post_author || (int) $a->post_author === 0) {
+            wp_delete_attachment($a->ID, true);
+        }
+    }
+});
 
 /* ============================================================ admin: pending + comments tool */
 
@@ -498,7 +942,7 @@ function tb_collab_dash_widget() {
         echo '<p><strong>' . (int) $q->found_posts . '</strong> సమర్పణలు సమీక్ష కోసం వేచి ఉన్నాయి.</p><ul>';
         while ($q->have_posts()) {
             $q->the_post();
-            $name = get_post_meta(get_the_ID(), '_tb_contributor_name', true);
+            $name = tb_collab_credit_name(get_the_ID());
             echo '<li><a href="' . esc_url(get_edit_post_link()) . '">' . esc_html(get_the_title()) . '</a> — ' . esc_html($name) . '</li>';
         }
         echo '</ul>';
@@ -522,7 +966,48 @@ function tb_collab_settings_page() {
         wp_cache_flush();
         $done = '<div class="notice notice-success"><p>' . (int) $n . ' టపాలపై కామెంట్‌లు తెరవబడ్డాయి.</p></div>';
     }
+    if (isset($_POST['tb_signup']) && check_admin_referer('tb_signup')) {
+        if ($_POST['tb_signup'] === 'on') {
+            update_option('users_can_register', 1);
+            update_option('default_role', 'contributor');
+            $done = '<div class="notice notice-success"><p>సభ్యత్వ నమోదు ప్రారంభించబడింది (Contributor పాత్రతో).</p></div>';
+        } else {
+            update_option('users_can_register', 0);
+            $done = '<div class="notice notice-success"><p>సభ్యత్వ నమోదు ఆపివేయబడింది. ఇప్పటికే ఉన్న సభ్యులు లాగిన్ అవ్వగలరు.</p></div>';
+        }
+    }
+    if (isset($_POST['tb_photos']) && check_admin_referer('tb_photos')) {
+        update_option('tb_member_photos', $_POST['tb_photos'] === 'on' ? '1' : '0');
+        $done = '<div class="notice notice-success"><p>' . ($_POST['tb_photos'] === 'on' ? 'సభ్యులు ఫొటోలు చేర్చగలరు.' : 'సభ్యుల ఫొటో అప్‌లోడ్ ఆపివేయబడింది.') . '</p></div>';
+    }
     echo '<div class="wrap"><h1>Telugu Bidda Collaboration</h1>' . $done;
+
+    $open    = (bool) get_option('users_can_register');
+    $writers = count_users();
+    $n_contrib = isset($writers['avail_roles']['contributor']) ? (int) $writers['avail_roles']['contributor'] : 0;
+    echo '<h2>సభ్యులు</h2>';
+    echo '<p>నమోదు: <strong>' . ($open ? 'తెరిచి ఉంది' : 'మూసి ఉంది') . '</strong> · Contributors: <strong>' . $n_contrib . '</strong>'
+       . ' · <a href="' . esc_url(admin_url('users.php?role=contributor')) . '">సభ్యులను చూడండి</a></p>';
+    echo '<p>కొత్త సభ్యులు ఎల్లప్పుడూ <strong>Contributor</strong>గా చేరతారు: రాయగలరు, సమీక్షకు పంపగలరు, కానీ ప్రచురించలేరు. ఇమెయిల్ ధృవీకరించిన తర్వాతే ఖాతా పని చేస్తుంది.</p>';
+    echo '<form method="post">';
+    wp_nonce_field('tb_signup');
+    echo $open
+        ? '<p><button class="button" name="tb_signup" value="off">నమోదు ఆపివేయండి</button></p>'
+        : '<p><button class="button button-primary" name="tb_signup" value="on">సభ్యత్వ నమోదు ప్రారంభించండి</button></p>';
+    echo '</form>';
+    $ph = tb_collab_member_photos();
+    echo '<h3>సభ్యుల ఫొటోలు</h3><p>ప్రస్తుతం: <strong>' . ($ph ? 'అనుమతి ఉంది' : 'ఆపివేయబడింది') . '</strong>. '
+       . 'JPG/PNG/WEBP మాత్రమే, 5MB లోపు, రోజుకు 10. ప్రతి ఫొటోను 2000px కు తగ్గించి, GPS స్థానం వంటి EXIF సమాచారం తీసివేస్తాం. '
+       . 'సభ్యులు తమ ఫొటోలనే చూడగలరు. తిరస్కరించిన రచనను శాశ్వతంగా తొలగిస్తే దాని ఫొటోలూ తొలగిపోతాయి.</p>';
+    if (!function_exists('exif_read_data') || !function_exists('imagecreatetruecolor')) {
+        echo '<p style="color:#b32d2e">ఈ సర్వర్‌లో PHP <code>exif</code> లేదా <code>gd</code> extension లేదు: ఫొటోల నుండి GPS స్థానం తీసివేయలేం. హోస్టింగ్ PHP సెట్టింగ్‌లలో దాన్ని ఆన్ చేయండి.</p>';
+    }
+    echo '<form method="post">';
+    wp_nonce_field('tb_photos');
+    echo $ph
+        ? '<p><button class="button" name="tb_photos" value="off">ఫొటో అప్‌లోడ్ ఆపివేయండి</button></p>'
+        : '<p><button class="button button-primary" name="tb_photos" value="on">ఫొటో అప్‌లోడ్ అనుమతించండి</button></p>';
+    echo '</form>';
     echo '<h2>కామెంట్‌లు</h2><p>దిగుమతి అయిన అన్ని పాత టపాలపై కామెంట్‌లు మూసివేయబడి ఉన్నాయి. కింది బటన్‌తో వాటిని తెరవండి (కొత్త కామెంట్‌లు సమీక్ష కోసం వేచి ఉంటాయి).</p>';
     echo '<form method="post">';
     wp_nonce_field('tb_open_comments');
@@ -530,7 +1015,9 @@ function tb_collab_settings_page() {
     echo '<h2>సిఫారసులు</h2><ul style="list-style:disc;margin-left:20px">'
        . '<li>Settings → Discussion లో "Comment must be manually approved" ఆన్ చేయండి.</li>'
        . '<li>స్పామ్ కోసం ఉచిత <strong>Akismet</strong> ప్లగిన్ యాక్టివేట్ చేయండి.</li>'
-       . '<li>ఇమెయిల్‌లు అందడానికి Hostinger SMTP సెటప్ చేయండి.</li></ul></div>';
+       . '<li>ఇమెయిల్‌లు అందడానికి Hostinger SMTP సెటప్ చేయండి (సభ్యుల పాస్‌వర్డ్ లింక్‌లకు ఇది తప్పనిసరి).</li>'
+       . '<li>Settings → Privacy లో గోప్యతా విధాన పేజీని ప్రచురించండి — సభ్యుల ఇమెయిల్‌లు నిల్వ అవుతాయి.</li>'
+       . '<li>Settings → General → Site Language లో తెలుగు ఎంచుకుని Save చేసి, మళ్ళీ English కి మార్చండి — తెలుగు భాష ప్యాక్ ఇన్‌స్టాల్ అవుతుంది, సభ్యులు తమ Profile లో తెలుగు ఎంచుకోవచ్చు.</li></ul></div>';
 }
 
 /* ============================================================ assets */
@@ -560,6 +1047,14 @@ textarea.tbc-input{resize:vertical}
 .tbc-btn:hover{background:var(--maroon-d)}
 .tbc-btn-inline{display:inline-block;text-decoration:none}
 .tbc-note{color:#6b6b6b;font-size:.9rem;margin:0}
+.tbc-member{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;background:#fdf6e3;border:1px solid #f0dfae;border-radius:16px;padding:20px 22px;margin-bottom:22px}
+.tbc-member-txt{display:flex;flex-direction:column;gap:4px;flex:1;min-width:240px}
+.tbc-member-txt strong{color:var(--maroon);font-size:1.1rem}
+.tbc-member-txt span{color:#5c4a2a;font-size:.93rem}
+.tbc-member-btns{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.tbc-btn-ghost{display:inline-block;text-decoration:none;font-weight:700;color:var(--maroon);border:1.5px solid var(--maroon);border-radius:999px;padding:11px 24px}
+.tbc-btn-ghost:hover{background:#fbeeee}
+.tbc-quick-h{color:var(--ink);font-size:1.05rem;margin:4px 0 12px}
 .tbc-empty{text-align:center;color:#6b6b6b;background:#fff;border:1px solid var(--border);border-radius:14px;padding:26px}
 .tbc-wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .tbc-cw{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 15px}
