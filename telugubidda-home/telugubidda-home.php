@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Telugu Bidda Home
  * Description: Community-first homepage for telugubidda.in — a live feed of members' new writings and comments, today's proverb/poem/idiom, "on this day", seasonal banners, category picks that change daily, a daily featured personality, ముగ్గులు gallery, search and a "surprise me" button. Also draws category, tag, search and post pages in the same design (switch: Settings → Reading). Provides [telugubidda_home]; on activation it builds the homepage + nav menu automatically.
- * Version: 7.4
+ * Version: 8.1
  * Author: telugubidda.in migration
  */
 
@@ -14,6 +14,7 @@ require_once __DIR__ . '/includes/images.php';
 require_once __DIR__ . '/includes/panchang.php';
 require_once __DIR__ . '/includes/panchang-page.php';
 require_once __DIR__ . '/includes/templates.php';
+require_once __DIR__ . '/includes/kids.php';
 
 /* ------------------------------------------------------------------ config */
 
@@ -28,6 +29,7 @@ function tb_home_categories() {
         'muggulu'           => '🎨',  // ముగ్గులు
         'kavithalu'         => '🪶',  // కవితలు
         'patalu'            => '🎵',  // పాటలు
+        'kathalu'           => '📖',  // కథలు (పిల్లల కోసం)
     );
 }
 
@@ -585,10 +587,10 @@ body .tb-home{width:min(1200px,calc(100vw - 40px))!important;max-width:none!impo
 }
 ';
 
-    $css .= ".tb-home a.tb-badge{color:var(--chip-ink)}\n" . tb_tpl_css() . tb_pc_css();
+    $css .= ".tb-home a.tb-badge{color:var(--chip-ink)}\n" . tb_tpl_css() . tb_pc_css() . tb_kids_css();
 
     return '<link rel="preconnect" href="https://fonts.googleapis.com">'
-         . '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Serif+Telugu:wght@500;700&display=swap" rel="stylesheet">'
+         . '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Serif+Telugu:wght@500;700&family=Mandali&display=swap" rel="stylesheet">'
          . '<style>' . $css . '</style>';
 }
 
@@ -881,7 +883,7 @@ function tb_home_shortcode() {
                 <span class="tb-label"><?php echo esc_html($heading); ?></span>
                 <span class="tb-card-title tb-serif"><?php echo esc_html($post->post_title); ?></span>
                 <?php if ($show_body) : ?>
-                  <span class="tb-card-text"><?php echo esc_html($slug === 'padyalu' ? tb_home_poem_lines($post, 2) : tb_home_snippet($post, 110)); ?></span>
+                  <span class="tb-card-text<?php echo $slug === 'padyalu' ? ' tb-verse' : ''; ?>"><?php echo esc_html($slug === 'padyalu' ? tb_home_poem_lines($post, 2) : tb_home_snippet($post, 110)); ?></span>
                 <?php endif; ?>
               </a>
             <?php endif; endforeach; ?>

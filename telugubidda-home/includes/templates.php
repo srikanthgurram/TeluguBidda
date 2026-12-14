@@ -81,6 +81,7 @@ function tb_tpl_type($slug) {
         'padyalu'    => 'poem',
         'kavithalu'  => 'poem',
         'muggulu'    => 'gallery',
+        'kathalu'    => 'story',
     );
     return isset($map[$slug]) ? $map[$slug] : 'list';
 }
@@ -96,6 +97,7 @@ function tb_tpl_words($slug) {
         'muggulu'           => array('చుక్కల ముగ్గులు, రంగవల్లులు — పాఠకులు పంపినవి కూడా.', 'ముగ్గులు', 'మీ ఇంటి ముగ్గు ఫొటో పంపండి'),
         'kavithalu'         => array('పాఠకులు, సభ్యులు రాసిన కవితలు.', 'కవితలు', 'మీ కవితను పంచుకోండి'),
         'patalu'            => array('తెలుగు పాటలు, గేయాలు.', 'పాటలు', 'మీకు నచ్చిన పాట పంచుకోండి'),
+        'kathalu'           => array('పిల్లల కోసం చిన్న చిన్న తెలుగు కథలు — చదవండి, వినండి.', 'కథలు', 'మీకు తెలిసిన కథ పంపండి'),
     );
     return isset($w[$slug]) ? $w[$slug] : array('', 'రచనలు', 'మీ రచనను పంచుకోండి');
 }
@@ -117,7 +119,12 @@ add_action('pre_get_posts', function ($q) {
     if ($slug !== '' && strpos($slug, '/') !== false) {
         $slug = basename($slug);
     }
-    $sizes = array('quote' => 30, 'idiom' => 18, 'poem' => 12, 'gallery' => 60, 'list' => 12);
+    // a story part's tag page lists its stories itself (tb_kids_series_archive): keep the main query small
+    if ($q->is_tag() && function_exists('tb_kids_series_desc') && tb_kids_series_desc((string) $q->get('tag')) !== '') {
+        $q->set('posts_per_page', 1);
+        return;
+    }
+    $sizes = array('quote' => 30, 'idiom' => 18, 'poem' => 12, 'gallery' => 60, 'list' => 12, 'story' => 12);
     $q->set('posts_per_page', $sizes[tb_tpl_type($slug)]);
 
     $l = tb_tpl_letter();
@@ -163,6 +170,15 @@ function tb_tpl_show_date($post) {
 }
 
 /** Contributor credit name, if the post came from a member or guest. */
+/** A small "edit" link for people who may edit this post; empty for everyone else. */
+function tb_tpl_edit_link($post) {
+    if (!is_user_logged_in() || !current_user_can('edit_post', $post->ID)) {
+        return '';
+    }
+    $url = get_edit_post_link($post->ID);
+    return $url ? '<a class="tb-edit" href="' . esc_url($url) . '">✏️ సవరించండి</a>' : '';
+}
+
 function tb_tpl_credit($post) {
     if (!get_post_meta($post->ID, '_tb_contributor', true)) {
         return '';
@@ -279,6 +295,9 @@ function tb_tpl_close() {
     if (!empty($GLOBALS['tb_tpl_lightbox'])) {
         echo tb_tpl_lightbox_js();
     }
+    if (!empty($GLOBALS['tb_kids_js'])) {
+        echo tb_kids_js();
+    }
     echo '</div>'; // .tb-home
     if (function_exists('block_template_part') && function_exists('wp_is_block_theme') && wp_is_block_theme()) {
         echo '<footer class="site-footer wp-block-template-part">';
@@ -317,7 +336,7 @@ function tb_tpl_item($post, $type, $show_cat = false) {
         case 'poem':
             $meaning = tb_tpl_poem_meaning($post); ?>
           <a class="tb-poem" href="<?php echo esc_url($url); ?>">
-            <span class="tb-poem-verse tb-serif"><?php echo esc_html(tb_home_poem_lines($post, $meaning ? 4 : 6)); ?></span>
+            <span class="tb-poem-verse"><?php echo esc_html(tb_home_poem_lines($post, $meaning ? 4 : 6)); ?></span>
             <?php if ($meaning) : ?>
               <span class="tb-poem-meaning"><b>తాత్పర్యం:</b> <?php echo esc_html($meaning); ?></span>
             <?php endif; ?>
@@ -340,6 +359,22 @@ function tb_tpl_item($post, $type, $show_cat = false) {
             <span class="tb-gcard-img"><img src="<?php echo esc_url(tb_img($img, 640)); ?>" alt="<?php echo esc_attr($desc !== '' ? $desc : $title); ?>" loading="lazy"></span>
             <?php if ($desc !== '') : ?><span class="tb-gcard-t"><?php echo esc_html($desc); ?></span><?php endif; ?>
             <?php if ($credit) : ?><span class="tb-gcard-by"><?php echo esc_html($credit); ?></span><?php endif; ?>
+          </a>
+        <?php break;
+
+        case 'story':
+            $lvl  = tb_kids_level($post);
+            $body = tb_kids_story_parts(tb_tpl_strip_title_heading($post->post_content, $title))[0]; ?>
+          <a class="tb-scard" href="<?php echo esc_url($url); ?>">
+            <?php if (has_post_thumbnail($post)) : // pictures come later: the card grows one when a story gets a featured image ?>
+              <span class="tb-scard-img"><?php echo get_the_post_thumbnail($post, 'medium_large', array('alt' => '', 'loading' => 'lazy', 'sizes' => '(max-width: 640px) 100vw, 360px')); ?></span>
+            <?php endif; ?>
+            <span class="tb-scard-title tb-serif"><?php echo esc_html($title); ?></span>
+            <span class="tb-scard-text"><?php echo esc_html(tb_home_trim(tb_tpl_plain($body), 120)); ?></span>
+            <span class="tb-scard-meta">
+              <?php if ($lvl) : ?><span class="tb-kd-pill l<?php echo (int) $lvl; ?>"><?php echo esc_html(tb_kids_levels()[$lvl]); ?></span><?php endif; ?>
+              <span class="tb-kd-pill t"><?php echo (int) tb_kids_minutes($post); ?> నిమిషాలు<?php echo tb_kids_audio_url($post) ? ' · 🔊' : ''; ?></span>
+            </span>
           </a>
         <?php break;
 
@@ -514,7 +549,9 @@ body.tb-page{margin:0;background:#fff}
 .tb-pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(360px,100%),1fr));gap:16px}
 .tb-home .tb-poem{display:flex;flex-direction:column;gap:12px;border:1px solid var(--line);border-radius:16px;padding:20px 22px;color:var(--ink);background:#fff;transition:border-color .15s}
 .tb-home .tb-poem:hover{border-color:#d9c9b3;color:var(--ink)}
-.tb-poem-verse{white-space:pre-line;font-size:17px;line-height:1.85;color:var(--red-dd);font-weight:500}
+.tb-poem-verse{white-space:pre-line;font-family:Mandali,"Noto Sans Telugu",sans-serif;font-size:19px;line-height:1.85;color:var(--red-dd);font-weight:400}
+.tb-home .tb-verse{font-family:Mandali,"Noto Sans Telugu",sans-serif;font-weight:400;font-size:17px}
+.tb-poem-page .tb-prose blockquote{font-family:Mandali,"Noto Sans Telugu",sans-serif;font-weight:400;font-size:21px}
 .tb-poem-meaning{font-size:14.5px;line-height:1.7;color:var(--ink2);border-top:1px dashed var(--line);padding-top:10px}
 .tb-poem-meaning b{color:var(--gold);font-weight:600}
 .tb-ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:18px 16px}
@@ -576,6 +613,7 @@ body.tb-page{margin:0;background:#fff}
 .tb-article{max-width:760px;margin:0 auto}
 .tb-art-head{margin-bottom:20px}
 .tb-home h1.tb-art-title{font-family:"Noto Serif Telugu","Noto Sans Telugu",serif;font-size:34px;font-weight:700;line-height:1.4;color:var(--ink);margin:6px 0 0}
+.tb-edit{float:right;margin:0 0 8px 12px;padding:5px 12px;border:1px solid var(--line,#e5dccb);border-radius:999px;font-size:13px;color:var(--muted);text-decoration:none;background:#fff}.tb-edit:hover{color:var(--red-dd);border-color:currentColor}
 .tb-byline{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:10px;font-size:14px;color:var(--muted)}
 .tb-byline strong{color:var(--ink)}
 .tb-proverb-hero{padding:34px 34px 28px;border-radius:20px;margin-bottom:8px}
@@ -646,6 +684,7 @@ body.tb-page{margin:0;background:#fff}
   .tb-home .tb-proverb-hero h1.tb-proverb-text{font-size:24px}
   .tb-prose{font-size:17px}
   .tb-prose blockquote{font-size:17.5px;padding:16px 18px}
+  .tb-poem-page .tb-prose blockquote{font-size:19.5px}
   .tb-row{padding:14px 16px}
   .tb-cmt-body,.tb-home .tb-cmt .comment-reply-link{margin-left:0}
 }

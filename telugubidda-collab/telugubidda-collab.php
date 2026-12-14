@@ -1,14 +1,16 @@
 <?php
 /**
  * Plugin Name: Telugu Bidda Collaboration
- * Description: Lets visitors contribute proverbs/poems/idioms/essays and ముగ్గులు photos (moderated), comment, like and share — turning telugubidda.in into a community. Members can sign up as Contributors and write in the full editor; every post still needs admin approval. Provides [telugubidda_submit] and [telugubidda_contributors]; adds like + share to posts. Pairs with the Telugu Bidda Home plugin.
- * Version: 1.4
+ * Description: Lets visitors contribute proverbs/poems/idioms/essays and ముగ్గులు photos (moderated), comment, like and share — turning telugubidda.in into a community. Members can sign up as Contributors and write in the full editor; every post still needs admin approval. Provides [telugubidda_submit] and [telugubidda_contributors]; adds like + share to posts, and members' voice recordings of poems (reviewed before they play). Pairs with the Telugu Bidda Home plugin.
+ * Version: 1.5
  * Author: telugubidda.in migration
  */
 
 if (!defined('ABSPATH')) {
     exit;
 }
+
+require_once __DIR__ . '/includes/voice.php';
 
 /* ============================================================ config + helpers */
 
@@ -852,6 +854,9 @@ add_filter('upload_mimes', function ($mimes, $user = null) {
 
 // Writers: at most 5MB a photo, 10 a day; every photo is cleaned like the guest form's.
 add_filter('wp_handle_upload_prefilter', function ($file) {
+    if (!empty($GLOBALS['tb_voice_uploading'])) {
+        return $file; // a voice recording: checked by tb_voice_submit()
+    }
     if (!tb_collab_is_writer() || !empty($file['error'])) {
         return $file;
     }
@@ -949,6 +954,9 @@ function tb_collab_dash_widget() {
     }
     wp_reset_postdata();
     echo '<p><a href="' . esc_url(admin_url('edit.php?post_status=pending&post_type=post')) . '">అన్నీ చూడండి →</a></p>';
+    $nv = (int) wp_count_posts('tb_voice')->pending;
+    echo '<p>🎙 గొంతు రికార్డింగ్‌లు సమీక్షకు: <strong>' . $nv . '</strong>'
+       . ($nv ? ' · <a href="' . esc_url(admin_url('edit.php?post_type=tb_voice&post_status=pending')) . '">వినండి →</a>' : '') . '</p>';
 }
 
 // settings page with the "open comments on all posts" tool

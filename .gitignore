@@ -15,11 +15,15 @@ venv/
 # --- Build outputs ---
 # Zips are rebuilt from files/ and the plugin folders
 *.zip
+# Story import files are rebuilt from the batch-N.md files: python3 tools/stories/make_wxr.py <file>
+content/kids-stories/*-drafts.xml
 
 # --- Data that must never be committed ---
 # Drupal database dump (contains user data)
 *.sql
 *.sql.gz
+# WordPress export of the old site (contains members' email addresses)
+*.wxr
 # Secrets / local config
 .env
 .env.*

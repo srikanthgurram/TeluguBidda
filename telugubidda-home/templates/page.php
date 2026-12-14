@@ -27,11 +27,14 @@ tb_tpl_open();
     </div>
   </section>
 <?php else : while (have_posts()) : the_post(); ?>
-  <?php tb_tpl_crumbs(array(get_the_title() => '')); ?>
+  <?php if (!has_shortcode((string) get_post()->post_content, 'telugubidda_pillalu')) { tb_tpl_crumbs(array(get_the_title() => '')); } ?>
   <?php if (has_shortcode((string) get_post()->post_content, 'telugubidda_panchangam')) : ?>
     <?php echo do_shortcode('[telugubidda_panchangam]'); // full width, with its own heading ?>
+  <?php elseif (has_shortcode((string) get_post()->post_content, 'telugubidda_pillalu')) : ?>
+    <?php echo do_shortcode('[telugubidda_pillalu]'); // the kids' pages draw their own headings ?>
   <?php else : ?>
   <article <?php post_class('tb-article'); ?>>
+    <?php echo tb_tpl_edit_link(get_post()); ?>
     <header class="tb-art-head"><h1 class="tb-art-title"><?php the_title(); ?></h1></header>
     <div class="tb-prose"><?php the_content(); ?></div>
   </article>
