@@ -43,8 +43,8 @@ tb_tpl_open();
     // a story's "కఠిన పదాలు" and "నీతి" sections come out as boxes below it
     $kid   = in_array($type, array('story', 'poem'), true);
     $audio = $kid ? tb_kids_audio_url($post) : '';
-    // poems: members' approved recordings (Telugu Bidda Collaboration plugin) replace the device voice
-    $voice = ($type === 'poem' && function_exists('tb_voice_player')) ? tb_voice_player($post->ID) : '';
+    // poems and stories: members' approved recordings (Telugu Bidda Collaboration plugin) replace the device voice
+    $voice = ($kid && function_exists('tb_voice_player')) ? tb_voice_player($post->ID) : '';
     $boxes = array('', '');
     $split = function ($c) use ($post, $type, $audio, &$boxes) {
         if (!in_the_loop() || get_the_ID() !== $post->ID) {
@@ -106,13 +106,15 @@ tb_tpl_open();
       <?php if ($type === 'story' && has_post_thumbnail($post)) : ?>
         <figure class="tb-story-pic"><?php echo get_the_post_thumbnail($post, 'large', array('alt' => esc_attr($title), 'fetchpriority' => 'high', 'sizes' => '(max-width: 800px) 100vw, 760px')); ?></figure>
       <?php endif; ?>
-      <?php if ($kid) { echo tb_kids_toolbar($audio, $voice); } ?>
+      <?php if ($kid) { echo tb_kids_toolbar($audio, $voice, function_exists('tb_voice_bar_button') ? tb_voice_bar_button($post->ID) : ''); } ?>
+      <?php // members: the recorder opens right under the bar, so they can read the text while recording
+      if ($kid && is_user_logged_in() && function_exists('tb_voice_invite')) { echo tb_voice_invite($post->ID); } ?>
       <div class="tb-prose"><?php the_content(); ?></div>
       <?php if ($boxes[1] !== '') : // the moral first and large: it is what the story is for ?>
         <aside class="tb-kd-box tb-kd-moral"><span class="tb-kd-moral-ic" aria-hidden="true">🌟</span><div><h2>ఈ కథలో నీతి</h2><?php echo wp_kses_post($boxes[1]); ?></div></aside>
       <?php endif; ?>
       <?php if ($boxes[0] !== '') : ?><aside class="tb-kd-box tb-kd-words"><h2>కఠిన పదాలు</h2><?php echo wp_kses_post($boxes[0]); ?></aside><?php endif; ?>
-      <?php if ($type === 'poem' && function_exists('tb_voice_invite')) { echo tb_voice_invite($post->ID); } ?>
+      <?php if ($kid && !is_user_logged_in() && function_exists('tb_voice_invite')) { echo tb_voice_invite($post->ID); } ?>
     </article>
     <?php
     if ($same) {

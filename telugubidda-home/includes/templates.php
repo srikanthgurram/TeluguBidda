@@ -270,9 +270,23 @@ function tb_tpl_cta($title) {
 
 /* ------------------------------------------------------------ page frame */
 
+/**
+ * True when the Telugu Bidda theme is active: it then draws the page frame (head, header,
+ * footer, fonts) and these templates only draw the page body inside it.
+ */
+function tb_theme_frame() {
+    return current_theme_supports('telugubidda');
+}
+
 function tb_tpl_open() {
     if (is_singular() && comments_open() && get_option('thread_comments')) {
         wp_enqueue_script('comment-reply');
+    }
+    if (tb_theme_frame()) {
+        add_action('wp_head', function () { echo tb_home_assets(); }, 20);
+        get_header();
+        echo '<div id="tbt-main" class="tb-home">';
+        return;
     }
     ?><!DOCTYPE html>
 <html <?php language_attributes(); ?>>
@@ -299,6 +313,10 @@ function tb_tpl_close() {
         echo tb_kids_js();
     }
     echo '</div>'; // .tb-home
+    if (tb_theme_frame()) {
+        get_footer();
+        return;
+    }
     if (function_exists('block_template_part') && function_exists('wp_is_block_theme') && wp_is_block_theme()) {
         echo '<footer class="site-footer wp-block-template-part">';
         block_template_part('footer');

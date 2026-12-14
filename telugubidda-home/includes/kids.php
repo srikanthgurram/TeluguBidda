@@ -180,7 +180,7 @@ add_filter('pings_open', function ($open, $post_id) {
 }, 10, 2);
 
 /** The listen / English letters / bigger text bar above a story or poem. */
-function tb_kids_toolbar($audio = '', $player = '') {
+function tb_kids_toolbar($audio = '', $player = '', $extra = '') {
     $GLOBALS['tb_kids_js'] = true;
     ob_start(); ?>
     <div class="tb-kd-bar">
@@ -193,6 +193,7 @@ function tb_kids_toolbar($audio = '', $player = '') {
       <?php endif; ?>
       <button type="button" class="tb-kd-btn" data-roman aria-pressed="false"><span aria-hidden="true">Aa</span> English అక్షరాల్లో</button>
       <button type="button" class="tb-kd-btn" data-bigger aria-pressed="false"><span aria-hidden="true">అ+</span> పెద్ద అక్షరాలు</button>
+      <?php echo $extra; // the "record it in your voice" button, built and escaped by tb_voice_bar_button() ?>
     </div>
     <?php
     return ob_get_clean();
@@ -1044,3 +1045,85 @@ function tb_kids_css() {
 }
 ';
 }
+
+/* ------------------------------------------------------------ admin: duplicate stories */
+
+/**
+ * Re-importing a story batch can add a second copy of a story (the importer matches on title and date).
+ * On the Posts screen, editors see how many stories in కథలు appear twice, and can send the newer
+ * copies to the Trash in one click. The oldest published copy of each title is kept; a copy that has
+ * a picture or a member's recording is never trashed here, it is listed for a person to decide.
+ */
+function tb_kids_duplicates() {
+    $posts = get_posts(array(
+        'post_type' => 'post', 'post_status' => array('publish', 'draft', 'pending', 'future'),
+        'category_name' => 'kathalu', 'posts_per_page' => 500, 'orderby' => 'ID', 'order' => 'ASC',
+        'no_found_rows' => true, 'update_post_term_cache' => false,
+    ));
+    $groups = array();
+    foreach ($posts as $p) {
+        $groups[trim(wp_strip_all_tags($p->post_title))][] = $p;
+    }
+    $dups = array();
+    foreach ($groups as $title => $list) {
+        if (count($list) < 2) {
+            continue;
+        }
+        $keep = $list[0]; // oldest published copy, else the oldest
+        foreach ($list as $p) {
+            if ($p->post_status === 'publish') { $keep = $p; break; }
+        }
+        foreach ($list as $p) {
+            if ($p->ID === $keep->ID) {
+                continue;
+            }
+            $held = has_post_thumbnail($p)
+                || get_children(array('post_parent' => $p->ID, 'post_type' => 'tb_voice', 'post_status' => 'any', 'numberposts' => 1, 'fields' => 'ids'));
+            $dups[] = array('id' => $p->ID, 'title' => $title, 'skip' => (bool) $held);
+        }
+    }
+    return $dups;
+}
+
+add_action('admin_notices', function () {
+    $screen = function_exists('get_current_screen') ? get_current_screen() : null;
+    if (!$screen || $screen->id !== 'edit-post' || !current_user_can('delete_others_posts')) {
+        return;
+    }
+    if (isset($_GET['tb_dups_done'])) {
+        echo '<div class="notice notice-success is-dismissible"><p>' . (int) $_GET['tb_dups_done'] . ' నకలు కథలు Trash లోకి వెళ్ళాయి. పొరపాటైతే Trash నుంచి తిరిగి తెచ్చుకోవచ్చు.</p></div>';
+    }
+    $dups = tb_kids_duplicates();
+    $go = array_filter($dups, function ($d) { return !$d['skip']; });
+    $held = array_filter($dups, function ($d) { return $d['skip']; });
+    if ($go) {
+        $url = wp_nonce_url(admin_url('admin-post.php?action=tb_kids_dedupe'), 'tb_kids_dedupe');
+        echo '<div class="notice notice-warning"><p><strong>పిల్లల కథలు: ' . count($go) . ' కథలు రెండుసార్లు ఉన్నాయి</strong> (మళ్ళీ import చేసినప్పుడు వచ్చిన నకళ్ళు). '
+           . 'ప్రతి కథలో పాతది ఉంచి, కొత్త నకలును Trash లోకి పంపుతాం.</p><p><a class="button button-primary" href="' . esc_url($url) . '">నకళ్ళను Trash లోకి పంపండి</a></p></div>';
+    }
+    if ($held) {
+        $names = implode(', ', array_map(function ($d) { return esc_html($d['title']); }, $held));
+        echo '<div class="notice notice-info"><p>ఈ కథలకూ రెండో నకలు ఉంది, కానీ దానికి బొమ్మ లేదా రికార్డింగ్ ఉంది కాబట్టి మేం తొలగించలేదు: ' . $names . '. ఏది ఉంచాలో మీరే చూడండి.</p></div>';
+    }
+    $n = empty($_GET['post_status'])
+        ? (new WP_Query(array('post_type' => 'post', 'post_status' => 'draft', 'category_name' => 'kathalu', 'posts_per_page' => 1, 'fields' => 'ids')))->found_posts
+        : 0;
+    if ($n) {
+        echo '<div class="notice notice-info"><p>పిల్లల కథలు: ' . (int) $n . ' కథలు ఇంకా draft లో ఉన్నాయి. <a href="' . esc_url(admin_url('edit.php?post_status=draft&category_name=kathalu')) . '">చూడండి</a></p></div>';
+    }
+});
+
+add_action('admin_post_tb_kids_dedupe', function () {
+    if (!current_user_can('delete_others_posts')) {
+        wp_die('అనుమతి లేదు.', 403);
+    }
+    check_admin_referer('tb_kids_dedupe');
+    $n = 0;
+    foreach (tb_kids_duplicates() as $d) {
+        if (!$d['skip'] && wp_trash_post($d['id'])) {
+            $n++;
+        }
+    }
+    wp_safe_redirect(admin_url('edit.php?tb_dups_done=' . $n));
+    exit;
+});

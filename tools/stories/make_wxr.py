@@ -22,6 +22,10 @@ import sys
 LEVELS = {1: 'స్థాయి 1 · మొదలు', 2: 'స్థాయి 2 · ముందుకు', 3: 'స్థాయి 3 · పట్టు'}  # as tb_kids_levels()
 
 # Series tags a story may carry ('tags: పంచతంత్రం, మిత్రభేదం'). Fixed slugs keep URLs ASCII and stable.
+
+# Story dates (India time) count from here: batch N at N:00, one minute apart. Keep it fixed.
+STORY_DATES_FROM = datetime.datetime(2026, 12, 1, 6, 0)
+
 TAGS = {
     'పంచతంత్రం': 'panchatantram',
     'మిత్రభేదం': 'mitrabhedam',
@@ -96,7 +100,12 @@ def cdata(t):
 def wxr(stories, now, batch):
     items = []
     for i, s in enumerate(stories):
-        d = (now + datetime.timedelta(minutes=i)).strftime('%Y-%m-%d %H:%M:%S')
+        # A fixed date per story (batch, position), in the past, with its GMT twin: WordPress keeps it when the
+        # draft is published, and the importer skips a story whose title and date already exist. With a fresh
+        # date on every run, re-importing a batch added a second copy of every story.
+        when = now + datetime.timedelta(hours=batch, minutes=i)
+        d = when.strftime('%Y-%m-%d %H:%M:%S')
+        d_gmt = (when - datetime.timedelta(hours=5, minutes=30)).strftime('%Y-%m-%d %H:%M:%S')
         items.append(f"""	<item>
 		<title>{cdata(s['title'])}</title>
 		<dc:creator>{cdata('telugubidda')}</dc:creator>
@@ -104,7 +113,7 @@ def wxr(stories, now, batch):
 		<excerpt:encoded>{cdata('')}</excerpt:encoded>
 		<wp:post_id>{990000 + batch * 100 + i}</wp:post_id>
 		<wp:post_date>{cdata(d)}</wp:post_date>
-		<wp:post_date_gmt>{cdata('0000-00-00 00:00:00')}</wp:post_date_gmt>
+		<wp:post_date_gmt>{cdata(d_gmt)}</wp:post_date_gmt>
 		<wp:comment_status>{cdata('closed')}</wp:comment_status>
 		<wp:ping_status>{cdata('closed')}</wp:ping_status>
 		<wp:post_name>{cdata('')}</wp:post_name>
@@ -161,7 +170,7 @@ def main():
     out = re.sub(r'\.md$', '', src) + '-drafts.xml'
     bm = re.search(r'batch-(\d+)', os.path.basename(src))
     batch = int(bm.group(1)) if bm else 0  # keeps import ids of different batches apart
-    open(out, 'w', encoding='utf-8').write(wxr(stories, datetime.datetime.now().replace(second=0, microsecond=0), batch))
+    open(out, 'w', encoding='utf-8').write(wxr(stories, STORY_DATES_FROM, batch))
     for s in stories:
         words = sum(len(p.split()) for p in s['story'])
         print('level %d  %-32s %3d words, %d hard words  %s%s' % (s['level'], s['title'], words, len(s['words'].splitlines()), ' '.join(s['tags']), '' if s['order'] is None else '  #%d' % s['order']))

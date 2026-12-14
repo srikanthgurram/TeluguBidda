@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Telugu Bidda Collaboration
  * Description: Lets visitors contribute proverbs/poems/idioms/essays and ముగ్గులు photos (moderated), comment, like and share — turning telugubidda.in into a community. Members can sign up as Contributors and write in the full editor; every post still needs admin approval. Provides [telugubidda_submit] and [telugubidda_contributors]; adds like + share to posts, and members' voice recordings of poems (reviewed before they play). Pairs with the Telugu Bidda Home plugin.
- * Version: 1.5
+ * Version: 1.10
  * Author: telugubidda.in migration
  */
 
@@ -1054,6 +1054,8 @@ textarea.tbc-input{resize:vertical}
 .tbc-btn{align-self:flex-start;background:var(--maroon);color:#fff;font-weight:700;font-family:inherit;font-size:1.05rem;border:none;border-radius:999px;padding:13px 34px;cursor:pointer}
 .tbc-btn:hover{background:var(--maroon-d)}
 .tbc-btn-inline{display:inline-block;text-decoration:none}
+/* a link styled as a button: beat the general link colour (.tb-home a) */
+.tb-home a.tbc-btn,.tb-home a.tbc-btn:hover,a.tbc-btn,a.tbc-btn:hover{color:#fff}
 .tbc-note{color:#6b6b6b;font-size:.9rem;margin:0}
 .tbc-member{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;background:#fdf6e3;border:1px solid #f0dfae;border-radius:16px;padding:20px 22px;margin-bottom:22px}
 .tbc-member-txt{display:flex;flex-direction:column;gap:4px;flex:1;min-width:240px}
@@ -1086,9 +1088,10 @@ textarea.tbc-input{resize:vertical}
 .tbc-copy.copied{background:var(--gold-bright);color:#3a2600}
 @media(max-width:560px){.tbc-row{grid-template-columns:1fr}}
 ';
-    return '<link rel="preconnect" href="https://fonts.googleapis.com">'
-         . '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">'
-         . '<style>' . $css . '</style>';
+    // the Telugu Bidda theme self-hosts its fonts: no requests to Google then
+    $fonts = current_theme_supports('telugubidda') ? '' : '<link rel="preconnect" href="https://fonts.googleapis.com">'
+         . '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700&display=swap" rel="stylesheet">';
+    return $fonts . '<style>' . $css . '</style>';
 }
 
 function tb_collab_scripts() {

@@ -13,6 +13,7 @@ are already rescued from GoDaddy** — nothing further is needed from the old ho
 | `redirects.htaccess` | 301 rules so old Google-indexed URLs keep working |
 | `drupal-nid-redirect.php` | Handles legacy `/node/123` links |
 | `convert.py` | The converter, re-runnable against the SQL dump |
+| `telugubidda-theme/` | The site's own theme (Step 10); zip: `telugubidda-theme.zip` |
 
 ## What was migrated
 
@@ -189,6 +190,72 @@ and **మా సభ్యులు** (`/contributors-telugubidda/`) — and adds
 SVG rejected, 5 MB cap) and stay unpublished until you approve them. To change
 which content types are open, edit `tb_collab_types()` in
 `telugubidda-collab/telugubidda-collab.php`.
+
+## Step 9 — Use it as an app (PWA)
+
+`telugubidda-home` v8.5 makes the site installable on phones and computers, with no
+app store. Nothing to configure. Upload the new zip as in Step 7.
+
+- **Install:** after a visitor's third page, a small banner offers it. On Android,
+  Chrome and Edge it has an *ఇన్‌స్టాల్‌* button. iPhones don't let a site do that,
+  so there the banner explains *⋯ or Share → Add to Home Screen*, with *Open as
+  Web App* left on (iOS 26; with it off the icon is only a bookmark). Closing it hides it
+  for 30 days.
+- **Offline:** every page a visitor reads while logged out is kept on their
+  device (the newest 150, plus images), so it opens again without internet. A
+  page never read shows a "no internet" page listing the saved ones. Pages seen
+  while logged in, or holding a commenter's name/email, are never stored.
+- **How many installed it:** **Tools → Telugu Bidda App**. Counts are anonymous
+  daily totals (no IDs, cookies or IP addresses). *App installs* counts the first
+  time each device opens the site from its home-screen icon, which is the only
+  number that includes iPhones. Uninstalls can't be seen.
+
+**Requirements:** the site must be on **HTTPS** (browsers refuse to install over
+plain http; see the SSL note in Step 6). The LiteSpeed Cache plugin is fine: the
+app files tell it not to cache them. Test it in Chrome on a phone: open the site,
+browse three pages, install, then switch on airplane mode and reopen a page you read.
+
+## Step 10 — The new design (Telugu Bidda theme)
+
+`telugubidda-theme/` is the site's own WordPress theme, built from the design canvas
+(https://claude.ai/artifact/FLcMMQhsdaCubDgr1WcxGA). It replaces the Hostinger theme's
+frame: header, footer, fonts and colours, plus a new homepage. The plugins keep every
+feature: daily picks, member feed, panchangam, kids, voice and comments.
+
+**This first version** redesigns the frame and the homepage. Post, category, kids and
+panchangam pages keep their current layouts in the new fonts and colours. Their own
+redesigns come next, one template at a time.
+
+**Install, in this order:**
+1. Upload `telugubidda-home.zip` (v8.8) and `telugubidda-collab.zip` (v1.10) as in Step 7.
+   With the new theme they draw inside its frame and stop loading Google Fonts.
+2. **Appearance → Themes → Add New → Upload Theme** → `telugubidda-theme.zip` → **Activate**.
+   *Live Preview* first if you want to look before switching.
+3. Purge the LiteSpeed cache (**LiteSpeed Cache → Toolbox → Purge All**).
+
+**To undo:** activate the Hostinger theme again. Everything returns to how it was, with no
+data changes.
+
+**Notes**
+- The header shows the **Telugu Bidda Menu** (Appearance → Menus), or whatever menu you
+  assign to the *పై వరుస (విభాగాలు)* location.
+- Fonts (Anek Telugu, Noto Serif Telugu) are served from the site itself: no requests to
+  Google, faster first paint and nothing for Google to log about readers.
+- Colours, sizes and spacing live in `telugubidda-theme/assets/tokens.json`. After editing,
+  run `python3 tools/design/build_tokens.py`. The app will read the same file.
+
+**What the homepage shows at the top.** The top of the homepage picks one of three things, in this order:
+1. **A featured post.** In the post editor, the side box **హోమ్‌పేజీ పైభాగం** has a tick box and a
+   *show until* date (last day included; defaults to a week). Only editors and admins see the box.
+   If several posts are featured, the newest one wins. After the date passes, it drops off by itself.
+2. **Today's festival.** On a festival day (from the panchangam, Hyderabad times) the top becomes
+   "<పండుగ> శుభాకాంక్షలు" with a muggu photo, a WhatsApp share button and related posts. Nothing to
+   set up. Plain ఏకాదశి days are skipped.
+3. **Otherwise, నేటి సామెత**, as before.
+
+On days 1 and 2, the proverb moves to a small card beside the main item. Everyone sees the same thing
+on the same day, which keeps the page cached and fast; it changes at midnight or as soon as you save
+a feature.
 
 ## After it's live
 

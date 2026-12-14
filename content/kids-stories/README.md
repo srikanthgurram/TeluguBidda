@@ -67,3 +67,10 @@ Panchatantra stories carry the tags పంచతంత్రం and their part, 
 3. The stories arrive as **drafts** in category కథలు with their level tag. Nothing is public yet.
 4. Read each one (Posts → filter "Drafts"), fix the wording, then **Publish**.
    Importing the same file twice is safe: WordPress skips posts that already exist.
+
+## Re-importing
+
+Import each batch **once**. Stories made before December 14, 2026 (batches 1–6) were imported with
+the import-day date, so importing those files again adds a second copy of every story. If that
+happens, open Posts in wp-admin: a notice offers to move the newer copies to the Trash.
+From now on `make_wxr.py` gives every story a fixed date, so WordPress skips a story it already has.

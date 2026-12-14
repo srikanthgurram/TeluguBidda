@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Telugu Bidda Home
  * Description: Community-first homepage for telugubidda.in — a live feed of members' new writings and comments, today's proverb/poem/idiom, "on this day", seasonal banners, category picks that change daily, a daily featured personality, ముగ్గులు gallery, search and a "surprise me" button. Also draws category, tag, search and post pages in the same design (switch: Settings → Reading). Provides [telugubidda_home]; on activation it builds the homepage + nav menu automatically.
- * Version: 8.1
+ * Version: 8.8
  * Author: telugubidda.in migration
  */
 
@@ -15,6 +15,8 @@ require_once __DIR__ . '/includes/panchang.php';
 require_once __DIR__ . '/includes/panchang-page.php';
 require_once __DIR__ . '/includes/templates.php';
 require_once __DIR__ . '/includes/kids.php';
+require_once __DIR__ . '/includes/pwa.php';
+require_once __DIR__ . '/includes/featured.php';
 
 /* ------------------------------------------------------------------ config */
 
@@ -430,6 +432,8 @@ body .tb-home{width:min(1200px,calc(100vw - 40px))!important;max-width:none!impo
 .tb-home .tb-topnav .current-menu-item>a{border-bottom-color:var(--red)}
 .tb-acts{display:flex;align-items:center;gap:6px}
 .tb-home .tb-link-btn{font-weight:600;font-size:15px;padding:11px 14px}
+.tb-home .tb-join-link{color:var(--red);border:1.5px solid var(--red);border-radius:999px;padding:9px 16px}
+.tb-home .tb-join-link:hover{background:var(--red);color:#fff}
 .tb-home .tb-btn{display:inline-flex;align-items:center;gap:8px;background:var(--red);color:#fff;font-weight:600;font-size:15px;padding:11px 20px;border-radius:999px;border:none;cursor:pointer;font-family:inherit}
 .tb-home .tb-btn:hover{background:var(--red-d);color:#fff}
 
@@ -572,6 +576,10 @@ body .tb-home{width:min(1200px,calc(100vw - 40px))!important;max-width:none!impo
 @media(max-width:640px){
   .tb-brand img{width:40px;height:40px}
   .tb-brand-name{font-size:21px}
+  .tb-acts{gap:2px}
+  .tb-home .tb-link-btn{padding:8px 8px;font-size:14px}
+  .tb-home .tb-join-link{padding:6px 11px;margin-right:4px}
+  .tb-home .tb-header .tb-btn{padding:9px 13px;font-size:14px;gap:5px}
   .tb-topnav ul{gap:18px}
   .tb-home .tb-chip{padding:11px 13px}
   .tb-chip-t{display:none}
@@ -589,6 +597,9 @@ body .tb-home{width:min(1200px,calc(100vw - 40px))!important;max-width:none!impo
 
     $css .= ".tb-home a.tb-badge{color:var(--chip-ink)}\n" . tb_tpl_css() . tb_pc_css() . tb_kids_css();
 
+    if (tb_theme_frame()) {
+        return '<style>' . $css . '</style>'; // the theme self-hosts the fonts and maps the colours (compat.css)
+    }
     return '<link rel="preconnect" href="https://fonts.googleapis.com">'
          . '<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;500;600;700&family=Noto+Serif+Telugu:wght@500;700&family=Mandali&display=swap" rel="stylesheet">'
          . '<style>' . $css . '</style>';
@@ -686,12 +697,15 @@ function tb_home_header_html() {
           <div class="tb-acts">
             <?php if ($can_write) : ?>
               <a class="tb-link-btn" href="<?php echo esc_url(admin_url('edit.php')); ?>">నా రచనలు</a>
-              <a class="tb-btn" href="<?php echo esc_url(admin_url('post-new.php')); ?>"><?php echo tb_home_icon('pen'); ?>రాయండి</a>
+              <a class="tb-btn" href="<?php echo esc_url(admin_url('post-new.php')); ?>"><?php echo tb_home_icon('pen'); ?>కొత్త రచన</a>
             <?php else : ?>
               <?php if (!$logged_in) : ?>
                 <a class="tb-link-btn" href="<?php echo esc_url(wp_login_url(admin_url('post-new.php'))); ?>">లాగిన్</a>
+                <?php if (get_option('users_can_register')) : ?>
+                  <a class="tb-link-btn tb-join-link" href="<?php echo esc_url(wp_registration_url()); ?>">సభ్యులుగా చేరండి</a>
+                <?php endif; ?>
               <?php endif; ?>
-              <a class="tb-btn" href="<?php echo esc_url($submit); ?>"><?php echo tb_home_icon('pen'); ?>రాయండి</a>
+              <a class="tb-btn" href="<?php echo esc_url($submit); ?>"><?php echo tb_home_icon('pen'); ?>రచన పంపండి</a>
             <?php endif; ?>
           </div>
         </div>

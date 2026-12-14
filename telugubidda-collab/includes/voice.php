@@ -13,14 +13,27 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-const TB_VOICE_MAX_SEC     = 300;             // 5 minutes
-const TB_VOICE_MAX_BYTES   = 4 * 1024 * 1024; // 5 min of 48 kbps MP3 is 1.8 MB
+const TB_VOICE_MAX_SEC     = 480;             // 8 minutes: a long story read slowly for children
+const TB_VOICE_MAX_BYTES   = 4 * 1024 * 1024; // 8 min of 48 kbps MP3 is 2.9 MB
 const TB_VOICE_MAX_PENDING = 3;               // waiting for review, per member
 const TB_VOICE_MAX_DAY     = 6;               // sent in 24 hours, per member
 
-/** Categories whose posts take recordings (శతకాలు are tags inside పద్యాలు). */
+/** Categories whose posts take recordings (శతకాలు are tags inside పద్యాలు; kids' stories are కథలు). */
 function tb_voice_cats() {
-    return (array) apply_filters('tb_voice_categories', array('padyalu'));
+    return (array) apply_filters('tb_voice_categories', array('padyalu', 'kathalu'));
+}
+
+/** Stories are read aloud as they are; poems are read and then explained. */
+function tb_voice_is_story($post) {
+    return has_category('kathalu', $post);
+}
+
+/**
+ * Any member (Contributor and up) may record a story; every recording still waits for review.
+ * Visitors get no "log in / join" prompt on stories: kids' pages should not invite sign-ups.
+ */
+function tb_voice_can_record_story() {
+    return current_user_can((string) apply_filters('tb_voice_story_cap', 'edit_posts'));
 }
 
 function tb_voice_enabled_for($post) {
@@ -169,12 +182,43 @@ function tb_voice_player($post_id) {
     return ob_get_clean();
 }
 
+/**
+ * The "record it in your voice" button in the reading bar at the top of a poem or story.
+ * Members jump to the recorder below; visitors get a small "log in / join" panel (no JS needed).
+ * Same for every logged-out visitor, so pages stay cacheable.
+ */
+function tb_voice_bar_button($post_id) {
+    if (!tb_voice_enabled_for($post_id)) {
+        return '';
+    }
+    $story = tb_voice_is_story($post_id);
+    $label = '<span aria-hidden="true">🎙</span> ' . ($story ? 'ఈ కథను మీ గొంతులో వినిపించండి' : 'ఈ పద్యాన్ని మీ గొంతులో వినిపించండి');
+    if (is_user_logged_in()) {
+        if ($story && !tb_voice_can_record_story()) {
+            return '';
+        }
+        return tb_voice_css() . '<button type="button" class="tb-kd-btn tbv-bar-btn" data-tbv-toggle aria-controls="tbv-rec" aria-expanded="false">' . $label . '</button>';
+    }
+    $join = get_option('users_can_register')
+        ? '<a class="tbv-link" href="' . esc_url(wp_registration_url()) . '">సభ్యులుగా చేరండి</a>' : '';
+    return tb_voice_css() . '<details class="tbv-ask"><summary class="tb-kd-btn tbv-bar-btn">' . $label . '</summary>'
+         . '<div class="tbv-ask-pop"><p>రికార్డ్ చేయడానికి లాగిన్ అవ్వండి. సభ్యులు (పెద్దలు) మాత్రమే రికార్డ్ చేయగలరు; ప్రతి రికార్డింగ్‌ను మా బృందం విని ప్రచురిస్తుంది.</p>'
+         . '<div class="tbv-acts"><a class="tbv-btn" href="' . esc_url(wp_login_url(get_permalink($post_id) . '#tbv-rec')) . '">లాగిన్</a>' . $join . '</div></div></details>';
+}
+
 /** The "record it in your voice" box under the poem. Same for every logged-out visitor, so pages stay cacheable. */
 function tb_voice_invite($post_id) {
     if (!tb_voice_enabled_for($post_id)) {
         return '';
     }
-    $head = '<strong>🎙 ఈ పద్యాన్ని మీ గొంతులో వినిపించండి</strong>'
+    $story = tb_voice_is_story($post_id);
+    if ($story && !tb_voice_can_record_story()) {
+        return '';
+    }
+    $head  = $story
+        ? '<strong>🎙 ఈ కథను మీ గొంతులో వినిపించండి</strong>'
+          . '<span>పిల్లలకు చెప్పినట్టు నెమ్మదిగా, స్పష్టంగా చదవండి. సమీక్ష తర్వాత అందరూ వినగలరు.</span>'
+        : '<strong>🎙 ఈ పద్యాన్ని మీ గొంతులో వినిపించండి</strong>'
           . '<span>పద్యం చదివి, దాని భావం మీ మాటల్లో చెప్పండి. సమీక్ష తర్వాత అందరూ వినగలరు.</span>';
     if (!is_user_logged_in()) {
         $join = get_option('users_can_register') ? ' <a class="tbv-link" href="' . esc_url(wp_registration_url()) . '">సభ్యులుగా చేరండి</a>' : '';
@@ -193,7 +237,7 @@ function tb_voice_invite($post_id) {
     );
     ob_start();
     echo tb_voice_css(); ?>
-    <aside class="tbv-box tbv-rec" data-tbv-rec data-cfg="<?php echo esc_attr(wp_json_encode($cfg)); ?>">
+    <aside class="tbv-box tbv-rec" id="tbv-rec" data-tbv-rec hidden data-cfg="<?php echo esc_attr(wp_json_encode($cfg)); ?>">
       <div class="tbv-txt"><?php echo $head; // static text above ?></div>
       <?php foreach ($mine as $m) : $att = wp_get_attachment_url((int) get_post_meta($m->ID, '_tb_voice_att', true)); ?>
         <div class="tbv-mine">
@@ -202,14 +246,15 @@ function tb_voice_invite($post_id) {
           <button type="button" class="tbv-link" data-tbv-del="<?php echo (int) $m->ID; ?>">తొలగించండి</button>
         </div>
       <?php endforeach; ?>
-      <div data-step="start">
-        <button type="button" class="tbv-btn" data-tbv-open><?php echo $mine ? 'మళ్ళీ రికార్డ్ చేయండి' : 'రికార్డ్ చేయండి'; ?></button>
-        <?php if ($mine) : ?><span class="tbv-note">కొత్తది ఆమోదం పొందాక పాతదాని స్థానంలో వస్తుంది.</span><?php endif; ?>
-      </div>
-      <div data-step="consent" hidden>
+      <div data-step="consent">
+        <?php if ($mine) : ?><p class="tbv-note">మళ్ళీ రికార్డ్ చేస్తే, కొత్తది ఆమోదం పొందాక పాతదాని స్థానంలో వస్తుంది.</p><?php endif; ?>
         <ul class="tbv-tips">
           <li>నిశ్శబ్దంగా ఉండే చోట, ఫోన్‌ను నోటికి ఒక అడుగు దూరంలో పట్టుకోండి.</li>
+          <?php if ($story) : ?>
+          <li>కథ పేరుతో మొదలుపెట్టి, చివర్లో నీతి కూడా చదవండి. కఠిన పదాలు చదవనవసరం లేదు.</li>
+          <?php else : ?>
           <li>ముందు పద్యం చదవండి, తర్వాత భావం మీ సొంత మాటల్లో చెప్పండి. పుస్తకంలోని వ్యాఖ్యానాన్ని చదవకండి.</li>
+          <?php endif; ?>
           <li><?php echo (int) (TB_VOICE_MAX_SEC / 60); ?> నిమిషాల లోపు.</li>
         </ul>
         <label class="tbv-consent"><input type="checkbox" data-tbv-ok><span>నా రికార్డింగ్‌ను నా పేరు (<strong><?php echo esc_html($user->display_name); ?></strong>) తో ఈ సైట్‌లో ప్రచురించడానికి అంగీకరిస్తున్నాను. ఎప్పుడైనా నేనే తొలగించవచ్చు.</span></label>
@@ -219,13 +264,25 @@ function tb_voice_invite($post_id) {
         </div>
       </div>
       <div data-step="recording" hidden>
-        <span class="tbv-dot" aria-hidden="true"></span> <span class="tbv-time" data-tbv-time>0:00</span> / <?php echo (int) (TB_VOICE_MAX_SEC / 60); ?>:00
-        <button type="button" class="tbv-btn" data-tbv-stop>■ ఆపండి</button>
+        <p class="tbv-note">రికార్డ్ అవుతోంది. కిందికి జరుపుతూ చదవండి — ఆపే బటన్ స్క్రీన్ కింద ఉంటుంది.</p>
+        <div class="tbv-recbar" role="group" aria-label="రికార్డింగ్">
+          <span class="tbv-dot" aria-hidden="true"></span> <span class="tbv-time" data-tbv-time>0:00</span> / <?php echo (int) (TB_VOICE_MAX_SEC / 60); ?>:00
+          <button type="button" class="tbv-btn" data-tbv-stop>■ ఆపండి</button>
+        </div>
       </div>
       <div data-step="working" hidden><span class="tbv-note" data-tbv-work>సిద్ధం చేస్తున్నాం…</span></div>
       <div data-step="review" hidden>
-        <p class="tbv-note">ఒకసారి విని, బాగుంటే పంపండి.</p>
-        <audio controls data-tbv-preview></audio>
+        <p class="tbv-note">ఒకసారి విని చూడండి. మొదట్లో గానీ చివర్లో గానీ అవసరం లేని భాగం ఉంటే, కింది స్లైడర్లతో కత్తిరించండి. (నిశ్శబ్దం మేమే కొంత తీసేశాం.)</p>
+        <canvas class="tbv-wave" data-tbv-wave height="72" aria-hidden="true"></canvas>
+        <div class="tbv-trim">
+          <label><span>మొదలు <b data-tbv-a>0:00.0</b></span><input type="range" min="0" step="0.1" value="0" data-tbv-from aria-label="రికార్డింగ్ ఎక్కడ మొదలవ్వాలి"></label>
+          <label><span>చివర <b data-tbv-b>0:00.0</b></span><input type="range" min="0" step="0.1" value="0" data-tbv-to aria-label="రికార్డింగ్ ఎక్కడ ముగియాలి"></label>
+        </div>
+        <div class="tbv-acts">
+          <button type="button" class="tbv-btn tbv-btn-soft" data-tbv-play>▶ వినండి</button>
+          <button type="button" class="tbv-link" data-tbv-play-end>▶ చివరి 5 సెకన్లు</button>
+          <span class="tbv-note" data-tbv-len></span>
+        </div>
         <div class="tbv-acts">
           <button type="button" class="tbv-btn" data-tbv-send>పంపండి</button>
           <button type="button" class="tbv-link" data-tbv-redo>మళ్ళీ రికార్డ్ చేయండి</button>
@@ -251,6 +308,9 @@ function tb_voice_submit() {
     $post_id = isset($_POST['post']) ? absint($_POST['post']) : 0;
     if (!tb_voice_enabled_for($post_id)) {
         $fail('ఈ టపాకు రికార్డింగ్ పంపలేరు.');
+    }
+    if (tb_voice_is_story($post_id) && !tb_voice_can_record_story()) {
+        $fail('కథలను సభ్యులు మాత్రమే రికార్డ్ చేయగలరు.', 403);
     }
     if (empty($_POST['consent'])) {
         $fail('ముందు అంగీకారం తెలపండి.');
@@ -330,7 +390,7 @@ function tb_voice_submit() {
     update_user_meta($user->ID, '_tb_voice_log', array_values($log));
 
     wp_mail(get_option('admin_email'), 'కొత్త రికార్డింగ్ సమీక్షకు — ' . get_the_title($post_id),
-        "కొత్త గొంతు రికార్డింగ్ వచ్చింది.\n\nపద్యం: " . get_the_title($post_id) . "\nసభ్యులు: {$user->display_name}\nనిడివి: "
+        "కొత్త గొంతు రికార్డింగ్ వచ్చింది.\n\n" . (tb_voice_is_story($post_id) ? 'కథ: ' : 'పద్యం: ') . get_the_title($post_id) . "\nసభ్యులు: {$user->display_name}\nనిడివి: "
         . gmdate('i:s', $secs) . "\n\nవిని ఆమోదించండి:\n" . admin_url('edit.php?post_type=tb_voice&post_status=pending') . "\n");
     wp_send_json_success(array('msg' => 'ok'));
 }
@@ -351,7 +411,7 @@ add_action('wp_ajax_tb_voice_delete', function () {
 /* ============================================================ review screen (wp-admin) */
 
 add_filter('manage_tb_voice_posts_columns', function () {
-    return array('cb' => '<input type="checkbox">', 'title' => 'పద్యం — సభ్యులు', 'tbv_play' => 'వినండి', 'tbv_len' => 'నిడివి', 'date' => 'తేదీ');
+    return array('cb' => '<input type="checkbox">', 'title' => 'పద్యం / కథ — సభ్యులు', 'tbv_play' => 'వినండి', 'tbv_len' => 'నిడివి', 'date' => 'తేదీ');
 });
 add_action('manage_tb_voice_posts_custom_column', function ($col, $id) {
     if ($col === 'tbv_play') {
@@ -391,7 +451,7 @@ add_filter('post_row_actions', function ($acts, $v) {
         $out['delete'] = $go('delete', 'తొలగించండి', 'ఈ రికార్డింగ్‌ను శాశ్వతంగా తొలగించాలా?');
     }
     if ($v->post_parent) {
-        $out['view'] = '<a href="' . esc_url(get_permalink($v->post_parent)) . '" target="_blank" rel="noopener">పద్యం చూడండి</a>';
+        $out['view'] = '<a href="' . esc_url(get_permalink($v->post_parent)) . '" target="_blank" rel="noopener">పేజీ చూడండి</a>';
     }
     return $out;
 }, 10, 2);
@@ -448,6 +508,13 @@ function tb_voice_css() {
 .tbv-player audio{height:36px;max-width:100%;flex:1;min-width:220px}
 .tbv-ic{font-size:18px}.tbv-who{font-weight:600;color:#8f1b1b;font-size:15px}
 .tbv-pick{font:inherit;font-size:15px;font-weight:600;color:#8f1b1b;border:1px solid #e6cf8e;border-radius:999px;padding:6px 12px;background:#fdf6e3;max-width:100%}
+.tbv-bar-btn{background:#fdf6e3;border-color:#e9c46a;text-decoration:none;color:var(--ink,#2b2622)}
+.tb-home a.tbv-bar-btn{color:var(--ink,#2b2622)}
+.tbv-ask{position:relative}.tbv-ask summary{list-style:none}.tbv-ask summary::-webkit-details-marker{display:none}
+.tbv-ask[open] summary{background:#f0dfae}
+.tbv-ask-pop{position:absolute;z-index:20;top:calc(100% + 8px);left:0;width:min(340px,86vw);padding:14px 16px;background:#fff;border:1px solid #f0dfae;border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.12);font-size:15px}
+.tbv-ask-pop p{margin:0 0 12px;line-height:1.6}
+#tbv-rec{scroll-margin-top:90px}
 .tbv-box{display:flex;flex-direction:column;gap:12px;margin:26px 0 8px;padding:18px 20px;background:#fdf6e3;border:1px solid #f0dfae;border-radius:16px;font-size:15.5px}
 .tbv-box:not(.tbv-rec){flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .tbv-txt{display:flex;flex-direction:column;gap:4px;min-width:240px;flex:1}
@@ -455,7 +522,8 @@ function tb_voice_css() {
 .tbv-note{color:#7a6a4a;font-size:14px}
 .tbv-acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
 .tbv-btn{font:inherit;font-weight:700;font-size:15px;color:#fff;background:#b22222;border:0;border-radius:999px;padding:10px 22px;cursor:pointer;text-decoration:none;display:inline-block}
-.tbv-btn:hover{background:#8f1b1b}.tbv-btn[disabled]{opacity:.45;cursor:not-allowed}
+.tbv-btn:hover{background:#8f1b1b}
+.tb-home a.tbv-btn,.tb-home a.tbv-btn:hover,a.tbv-btn,a.tbv-btn:hover{color:#fff}.tbv-btn[disabled]{opacity:.45;cursor:not-allowed}
 .tbv-link{font:inherit;font-weight:600;font-size:14.5px;color:#8f1b1b;background:none;border:0;padding:4px 0;cursor:pointer;text-decoration:underline}
 .tbv-file[aria-disabled="true"]{opacity:.45;cursor:not-allowed}
 .tbv-tips{margin:0;padding-left:20px;color:#5c4a2a}.tbv-tips li{margin:3px 0}
@@ -465,10 +533,18 @@ function tb_voice_css() {
 .tbv-dot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#d22;animation:tbvp 1s infinite}
 @keyframes tbvp{50%{opacity:.25}}
 .tbv-time{font-variant-numeric:tabular-nums;font-weight:700;font-size:18px}
-[data-step="recording"]{display:flex;align-items:center;gap:10px}[data-step="recording"][hidden]{display:none}
-[data-tbv-preview]{width:100%;max-width:420px}
+#tbv-rec{margin:0 0 24px}
+.tbv-recbar{display:flex;align-items:center;gap:10px;position:fixed;z-index:60;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));background:#fff;border:1px solid #f0dfae;border-radius:999px;padding:8px 8px 8px 18px;box-shadow:0 8px 28px rgba(0,0,0,.18);white-space:nowrap;width:max-content;max-width:calc(100vw - 24px)}
+.tbv-recbar .tbv-btn{white-space:nowrap;flex:none}
+.tbv-wave{display:block;width:100%;height:72px;background:#fff;border-radius:12px;cursor:pointer;touch-action:manipulation}
+.tbv-trim{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px}
+.tbv-trim label{display:flex;flex-direction:column;gap:2px;font-size:14.5px}.tbv-trim b{font-variant-numeric:tabular-nums}
+.tbv-trim input{width:100%;accent-color:#a1281c;min-height:32px}
+.tbv-btn-soft{background:#fff;color:#a1281c;border:1.5px solid #a1281c}
+.tb-home .tbv-btn.tbv-btn-soft{color:#a1281c}
+@media(max-width:520px){.tbv-trim{grid-template-columns:1fr}}
 .tbv-ok{margin:0;color:#256029;font-weight:600}
-.tbv-msg{margin:0;color:#8a5a00;font-weight:600}.tbv-msg.bad{color:#a1281c}
+.tbv-msg{margin:0;color:#8a5a00;font-weight:600}.tbv-msg.bad,.tbv-bad{color:#a1281c;font-weight:600}
 @media(max-width:560px){.tbv-player{border-radius:16px;padding:8px 10px}.tbv-player audio{min-width:0;flex:1 1 100%}}
 </style>';
 }
@@ -502,9 +578,18 @@ add_action('wp_footer', function () {
     });
   }
 
-  var stream = null, rec = null, chunks = [], tick = null, t0 = 0, mp3 = null;
+  var stream = null, rec = null, chunks = [], tick = null, t0 = 0;
+  var RATE = 22050, clip = null, A = 0, B = 0, ac = null, playing = null, raf = 0;
 
-  $('[data-tbv-open]').addEventListener('click', function () { say(''); show('consent'); });
+  // the button in the reading bar opens the recorder right under it
+  var tog = document.querySelector('[data-tbv-toggle]');
+  function open(on) {
+    if (!on && rec && rec.state === 'recording') return; // never hide a running recording
+    box.hidden = !on; if (tog) tog.setAttribute('aria-expanded', on ? 'true' : 'false');
+    if (on && !clip) { say(''); show('consent'); }
+  }
+  if (tog) tog.addEventListener('click', function () { open(box.hidden); if (!box.hidden) box.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  if (location.hash === '#tbv-rec') open(true); // back from the log-in page
   var ok = $('[data-tbv-ok]'), file = $('[data-tbv-file]');
   ok.addEventListener('change', function () {
     $('[data-tbv-start]').disabled = !ok.checked; file.disabled = !ok.checked;
@@ -552,62 +637,146 @@ add_action('wp_footer', function () {
     encode(f);
   });
 
-  // Both become a small MP3 here, in the browser: mono, 22 kHz, 48 kbps, evened-out volume.
+  // Both are decoded here, in the browser, to mono 22 kHz; trimmed; and only then made a small MP3.
   function encode(blob) {
     show('working'); say('');
     var work = $('[data-tbv-work]'); work.textContent = 'సిద్ధం చేస్తున్నాం…';
-    loadLame(function () {
-      blob.arrayBuffer().then(function (buf) {
-        var AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
-        return new Promise(function (res, rej) { ac.decodeAudioData(buf, res, rej); }).then(function (b) { ac.close && ac.close(); return b; });
-      }).then(function (src) {
-        if (src.duration > cfg.max + 1) throw { tb: 'రికార్డింగ్ ' + Math.round(cfg.max / 60) + ' నిమిషాల లోపు ఉండాలి.' };
-        if (src.duration < 3) throw { tb: 'రికార్డింగ్ చాలా చిన్నది.' };
-        var rate = 22050, OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-        var off = new OAC(1, Math.ceil(src.duration * rate), rate), node = off.createBufferSource();
-        node.buffer = src; node.connect(off.destination); node.start(0);
-        return new Promise(function (res) { off.oncomplete = function (e) { res(e.renderedBuffer); }; off.startRendering(); });
-      }).then(function (mono) {
-        var d = mono.getChannelData(0), peak = 0, i;
+    blob.arrayBuffer().then(function (buf) {
+      var AC = window.AudioContext || window.webkitAudioContext, c = new AC();
+      return new Promise(function (res, rej) { c.decodeAudioData(buf, res, rej); }).then(function (b) { c.close && c.close(); return b; });
+    }).then(function (src) {
+      if (src.duration > cfg.max + 60) throw { tb: 'రికార్డింగ్ ' + Math.round(cfg.max / 60) + ' నిమిషాల లోపు ఉండాలి.' };
+      if (src.duration < 3) throw { tb: 'రికార్డింగ్ చాలా చిన్నది.' };
+      var OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      var off = new OAC(1, Math.ceil(src.duration * RATE), RATE), node = off.createBufferSource();
+      node.buffer = src; node.connect(off.destination); node.start(0);
+      return new Promise(function (res) { off.oncomplete = function (e) { res(e.renderedBuffer); }; off.startRendering(); });
+    }).then(function (mono) {
+      clip = new Float32Array(mono.getChannelData(0));
+      var dur = clip.length / RATE, cut = quiet(clip);
+      from.max = to.max = dur.toFixed(1);
+      A = cut[0]; B = cut[1]; from.value = A; to.value = B;
+      show('review'); sync();
+      box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }).catch(function (e) {
+      show('consent');
+      say(e && e.tb ? e.tb : 'ఈ రికార్డింగ్‌ను తెరవలేకపోయాం. మరో ఫైల్ ప్రయత్నించండి, లేదా ఇక్కడే రికార్డ్ చేయండి.', true);
+    });
+  }
+
+  // a careful first trim: silence (and the tap on the button) at either end, keeping a small margin
+  function quiet(d) {
+    var w = Math.round(RATE * 0.05), n = Math.floor(d.length / w), rms = [], peak = 0, i, j;
+    for (i = 0; i < n; i++) {
+      var sum = 0; for (j = i * w; j < (i + 1) * w; j++) sum += d[j] * d[j];
+      rms.push(Math.sqrt(sum / w)); if (rms[i] > peak) peak = rms[i];
+    }
+    var th = peak * 0.08, a = 0, b = n - 1, dur = d.length / RATE;
+    while (a < n && rms[a] < th) a++;
+    while (b > a && rms[b] < th) b--;
+    var s0 = Math.max(0, a * 0.05 - 0.4), s1 = Math.min(dur, (b + 1) * 0.05 + 0.6);
+    if (s1 - s0 < 3) return [0, dur];
+    return [Math.round(s0 * 10) / 10, Math.round(s1 * 10) / 10];
+  }
+
+  // ---- trim: waveform, two sliders, listen to the kept part
+  var from = $('[data-tbv-from]'), to = $('[data-tbv-to]'), wave = $('[data-tbv-wave]');
+  function fmt(t) { var m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); }
+  function sync(moved) {
+    A = parseFloat(from.value); B = parseFloat(to.value);
+    if (B - A < 1) { if (moved === to) { A = Math.max(0, B - 1); from.value = A; } else { B = Math.min(parseFloat(to.max), A + 1); to.value = B; } }
+    $('[data-tbv-a]').textContent = fmt(A); $('[data-tbv-b]').textContent = fmt(B);
+    var len = B - A;
+    $('[data-tbv-len]').textContent = 'నిడివి ' + fmt(len).replace(/\.\d$/, '') + (len > cfg.max ? ' — ' + Math.round(cfg.max / 60) + ' నిమిషాల లోపు కత్తిరించండి' : '');
+    $('[data-tbv-len]').className = 'tbv-note' + (len > cfg.max ? ' tbv-bad' : '');
+    draw();
+  }
+  from.addEventListener('input', function () { stopPlay(); sync(from); });
+  to.addEventListener('input', function () { stopPlay(); sync(to); });
+  function draw(head) {
+    if (!clip) return;
+    var dpr = window.devicePixelRatio || 1, W = wave.clientWidth * dpr, H = 72 * dpr, g = wave.getContext('2d');
+    if (wave.width !== W) wave.width = W; wave.height = H;
+    var dur = clip.length / RATE, per = Math.max(1, Math.floor(clip.length / W)), x, i;
+    g.clearRect(0, 0, W, H);
+    for (x = 0; x < W; x++) {
+      var t = x / W * dur, mx = 0, base = Math.floor(x * clip.length / W);
+      for (i = base; i < base + per && i < clip.length; i += 4) { var v = Math.abs(clip[i]); if (v > mx) mx = v; }
+      var h = Math.max(1, Math.min(1, mx * 1.6) * (H - 8));
+      g.fillStyle = (t >= A && t <= B) ? '#a1281c' : '#d9cfc2';
+      g.fillRect(x, (H - h) / 2, 1, h);
+    }
+    g.fillStyle = '#2b2622'; g.fillRect(A / dur * W - dpr, 0, 2 * dpr, H); g.fillRect(B / dur * W - dpr, 0, 2 * dpr, H);
+    if (head != null) { g.fillStyle = '#1a73e8'; g.fillRect(head / dur * W - dpr, 0, 2 * dpr, H); }
+  }
+  // a tap on the waveform moves the nearer edge there
+  wave.addEventListener('click', function (e) {
+    if (!clip) return;
+    var r = wave.getBoundingClientRect(), t = Math.round((e.clientX - r.left) / r.width * clip.length / RATE * 10) / 10;
+    if (Math.abs(t - A) <= Math.abs(t - B)) { from.value = t; stopPlay(); sync(from); } else { to.value = t; stopPlay(); sync(to); }
+  });
+  window.addEventListener('resize', function () { draw(); });
+
+  function stopPlay() {
+    if (playing) { try { playing.stop(); } catch (e) {} playing = null; }
+    cancelAnimationFrame(raf); $('[data-tbv-play]').textContent = '▶ వినండి'; draw();
+  }
+  function play(a, b) {
+    if (playing) { stopPlay(); return; }
+    var AC = window.AudioContext || window.webkitAudioContext;
+    ac = ac || new AC(); if (ac.resume) ac.resume();
+    var buf = ac.createBuffer(1, clip.length, RATE); buf.getChannelData(0).set(clip);
+    var n = ac.createBufferSource(), t0 = ac.currentTime; n.buffer = buf; n.connect(ac.destination);
+    n.onended = function () { if (playing === n) stopPlay(); };
+    n.start(0, a, b - a); playing = n; $('[data-tbv-play]').textContent = '■ ఆపండి';
+    (function frame() { if (playing !== n) return; draw(a + ac.currentTime - t0); raf = requestAnimationFrame(frame); })();
+  }
+  $('[data-tbv-play]').addEventListener('click', function () { play(A, B); });
+  $('[data-tbv-play-end]').addEventListener('click', function () { if (playing) stopPlay(); play(Math.max(A, B - 5), B); });
+
+  // the kept part only, made a small MP3: mono, 22 kHz, 48 kbps, evened-out volume
+  function toMp3(a, b, work) {
+    return new Promise(function (resolve, reject) {
+      loadLame(function () {
+        var d = clip.subarray(Math.floor(a * RATE), Math.min(clip.length, Math.ceil(b * RATE))), peak = 0, i;
         for (i = 0; i < d.length; i++) { var v = Math.abs(d[i]); if (v > peak) peak = v; }
         var gain = peak > 0 ? Math.min(4, 0.89 / peak) : 1, pcm = new Int16Array(d.length);
         for (i = 0; i < d.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(d[i] * gain * 32767)));
-        var enc = new lamejs.Mp3Encoder(1, 22050, 48), out = [], pos = 0, step = 1152 * 40;
-        return new Promise(function (res) {
-          (function more() {
-            var end = Math.min(pos + step, pcm.length);
-            for (; pos < end; pos += 1152) { var b = enc.encodeBuffer(pcm.subarray(pos, pos + 1152)); if (b.length) out.push(new Uint8Array(b)); }
-            work.textContent = 'సిద్ధం చేస్తున్నాం… ' + Math.round(100 * pos / pcm.length) + '%';
-            if (pos < pcm.length) { setTimeout(more, 0); return; }
-            var last = enc.flush(); if (last.length) out.push(new Uint8Array(last));
-            res(new Blob(out, { type: 'audio/mpeg' }));
-          })();
-        });
-      }).then(function (b) {
-        mp3 = b; $('[data-tbv-preview]').src = URL.createObjectURL(b); show('review');
-      }).catch(function (e) {
-        show('consent');
-        say(e && e.tb ? e.tb : 'ఈ రికార్డింగ్‌ను తెరవలేకపోయాం. మరో ఫైల్ ప్రయత్నించండి, లేదా ఇక్కడే రికార్డ్ చేయండి.', true);
-      });
+        var enc = new lamejs.Mp3Encoder(1, RATE, 48), out = [], pos = 0, step = 1152 * 40;
+        (function more() {
+          var end = Math.min(pos + step, pcm.length);
+          for (; pos < end; pos += 1152) { var bb = enc.encodeBuffer(pcm.subarray(pos, pos + 1152)); if (bb.length) out.push(new Uint8Array(bb)); }
+          work.textContent = 'సిద్ధం చేస్తున్నాం… ' + Math.round(100 * Math.min(pos, pcm.length) / pcm.length) + '%';
+          if (pos < pcm.length) { setTimeout(more, 0); return; }
+          var last = enc.flush(); if (last.length) out.push(new Uint8Array(last));
+          resolve(new Blob(out, { type: 'audio/mpeg' }));
+        })();
+      }, reject);
     });
   }
-  function loadLame(cb) {
+  function loadLame(cb, fail) {
     if (window.lamejs) { cb(); return; }
     var s = document.createElement('script'); s.src = cfg.lame; s.onload = cb;
-    s.onerror = function () { show('consent'); say('నెట్‌వర్క్ సమస్య. మళ్ళీ ప్రయత్నించండి.', true); };
+    s.onerror = function () { (fail || function () {})(); };
     document.head.appendChild(s);
   }
 
   // 3. send for review
-  $('[data-tbv-redo]').addEventListener('click', function () { mp3 = null; say(''); show('consent'); });
+  $('[data-tbv-redo]').addEventListener('click', function () { stopPlay(); clip = null; say(''); show('consent'); });
   $('[data-tbv-send]').addEventListener('click', function () {
-    if (!mp3) return;
-    var btn = this; btn.disabled = true; say('పంపుతున్నాం…');
-    post({ action: 'tb_voice_submit', post: cfg.post, consent: '1', audio: new File([mp3], 'voice.mp3', { type: 'audio/mpeg' }) }).then(function (j) {
-      btn.disabled = false;
-      if (j && j.success) { say(''); show('done'); }
-      else { say(j && j.data && j.data.msg ? j.data.msg : 'పంపలేకపోయాం. మళ్ళీ ప్రయత్నించండి.', true); }
-    }).catch(function () { btn.disabled = false; say('నెట్‌వర్క్ సమస్య. మళ్ళీ ప్రయత్నించండి.', true); });
+    if (!clip) return;
+    var len = B - A;
+    if (len < 3) { say('రికార్డింగ్ చాలా చిన్నది.', true); return; }
+    if (len > cfg.max) { say(Math.round(cfg.max / 60) + ' నిమిషాల లోపు కత్తిరించండి.', true); return; }
+    stopPlay(); show('working'); say('');
+    var work = $('[data-tbv-work]');
+    toMp3(A, B, work).then(function (mp3) {
+      work.textContent = 'పంపుతున్నాం…';
+      return post({ action: 'tb_voice_submit', post: cfg.post, consent: '1', audio: new File([mp3], 'voice.mp3', { type: 'audio/mpeg' }) });
+    }).then(function (j) {
+      if (j && j.success) { say(''); clip = null; show('done'); }
+      else { show('review'); draw(); say(j && j.data && j.data.msg ? j.data.msg : 'పంపలేకపోయాం. మళ్ళీ ప్రయత్నించండి.', true); }
+    }).catch(function () { show('review'); draw(); say('నెట్‌వర్క్ సమస్య. మళ్ళీ ప్రయత్నించండి.', true); });
   });
 
   // a member removes their own recording

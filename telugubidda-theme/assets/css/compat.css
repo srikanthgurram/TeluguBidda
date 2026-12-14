@@ -1,0 +1,27 @@
+/* Pages the Telugu Bidda Home and Collaboration plugins still draw (posts, listings, kids,
+   panchangam, forms) inside this theme's frame: their colours and fonts switch to the design
+   tokens here. Their own layouts get redesigned template by template; until then this keeps
+   them consistent with the new header, footer and homepage. */
+
+/* The plugins name these fonts; with this theme they are the self-hosted files.
+   Poems were set in Mandali: the design sets verse in Noto Serif Telugu. */
+@font-face{font-family:"Noto Sans Telugu";font-weight:400 700;font-display:swap;src:url(../fonts/anek-telugu-telugu.woff2) format("woff2");unicode-range:U+0951-0952,U+0964-0965,U+0B83,U+0C00-0C7F,U+1CD5-1CD6,U+1CD8,U+1CDA,U+1CF2,U+200C-200D,U+25CC}
+@font-face{font-family:"Noto Sans Telugu";font-weight:400 700;font-display:swap;src:url(../fonts/anek-telugu-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+@font-face{font-family:"Mandali";font-weight:400 700;font-display:swap;src:url(../fonts/noto-serif-telugu-telugu.woff2) format("woff2");unicode-range:U+0951-0952,U+0964-0965,U+0B83,U+0C00-0C7F,U+1CD5-1CD6,U+1CD8,U+1CDA,U+1CF2,U+200C-200D,U+25CC}
+@font-face{font-family:"Mandali";font-weight:400 700;font-display:swap;src:url(../fonts/noto-serif-telugu-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
+
+/* plugin colour names → tokens */
+body.tbt .tb-home{
+  --red:#9E1B1B;--red-d:#7D1414;--red-dd:#7D1414;
+  --ink:#221C18;--ink2:#4D4540;--muted:#6B625A;
+  --line:#E9E2D7;--line2:#F1ECE4;--cream:#F4EFE7;
+  --gold:#8A6200;--chip:#F5EEDF;--chip-ink:#6E4E00;
+  font-family:var(--sans);background:transparent;
+  width:auto!important;max-width:var(--max)!important;margin:0 auto!important;padding:0 var(--gutter)
+}
+body.tbt .tb-home .tb-main{padding-top:32px}
+body.tbt .tbc{--maroon:#9E1B1B;--maroon-d:#7D1414;--border:#E9E2D7;--ink:#221C18;font-family:var(--sans)}
+
+/* plugin cards on the paper background: white surfaces with the design's soft shadow */
+body.tbt .tb-home .tb-card,body.tbt .tb-home .tb-tile,body.tbt .tb-home .tb-feed{background:var(--surface);border-color:transparent;box-shadow:var(--shadow-card)}
+body.tbt .tb-home .tb-btn{min-height:44px;font-family:var(--sans)}

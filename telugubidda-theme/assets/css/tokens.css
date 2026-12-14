@@ -1,0 +1,67 @@
+/* Generated from tokens.json by tools/design/build_tokens.py. Do not edit by hand. */
+:root {
+  --paper: #FBF8F3;
+  --surface: #FFFFFF;
+  --sunk: #F4EFE7;
+  --line: #E9E2D7;
+  --ink: #221C18;
+  --ink2: #4D4540;
+  --muted: #6B625A;
+  --red: #9E1B1B;
+  --red-press: #7D1414;
+  --red-tint: #F8EAE7;
+  --gold: #8A6200;
+  --gold-tint: #F5EEDF;
+  --gold-line: #E4D2A6;
+  --chip-ink: #6E4E00;
+  --leaf: #2D6A4F;
+  --leaf-tint: #E5F0E9;
+  --sky: #1E5B85;
+  --sky-tint: #E3EDF5;
+  --plum: #6B3A7A;
+  --plum-tint: #F0E7F2;
+  --serif: "Noto Serif Telugu", Georgia, serif;
+  --sans: "Anek Telugu", "Noto Sans Telugu", system-ui, sans-serif;
+  --fs-display: clamp(34px, 6vw, 60px);
+  --fs-h1: clamp(30px, 5vw, 48px);
+  --fs-h2: clamp(24px, 3.4vw, 34px);
+  --fs-h3: 21px;
+  --fs-body: 18px;
+  --fs-ui: 16px;
+  --fs-small: 14px;
+  --lh-body: 1.75;
+  --lh-poem: 1.9;
+  --lh-tight: 1.35;
+  --r-s: 12px;
+  --r-m: 20px;
+  --r-l: 28px;
+  --r-pill: 999px;
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-12: 48px;
+  --s-18: 72px;
+  --max: 1240px;
+  --gutter: 32px;
+  --gutter-sm: 18px;
+  --read: 720px;
+  --shadow-card: 0 1px 2px rgba(34,28,24,.05), 0 10px 30px rgba(34,28,24,.07);
+}
+.tb-dark {
+  --paper: #171311;
+  --surface: #221D1A;
+  --sunk: #2A2420;
+  --line: #3A332E;
+  --ink: #F3EDE6;
+  --ink2: #D6CCC2;
+  --muted: #A99D92;
+  --red: #E0706A;
+  --red-press: #EC8C86;
+  --gold: #D9A93A;
+  --gold-tint: #3A3022;
+  --chip-ink: #E8CF96;
+}
