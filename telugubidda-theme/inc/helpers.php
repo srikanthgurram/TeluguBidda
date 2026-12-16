@@ -97,3 +97,11 @@ function tbt_cat_style($slug) {
     );
     return isset($m[$slug]) ? $m[$slug] : array('sunk', 'ink2', tbt_initial($slug));
 }
+
+/** Where people write: members use the plugin's on-site page; editors (and sites without it) the WordPress editor. */
+function tbt_write_url($what = 'new') {
+    if (function_exists('tb_write_url') && !current_user_can('publish_posts')) {
+        return tb_write_url($what);
+    }
+    return admin_url($what === 'new' ? 'post-new.php' : 'edit.php');
+}

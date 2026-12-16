@@ -227,7 +227,7 @@ panchangam pages keep their current layouts in the new fonts and colours. Their 
 redesigns come next, one template at a time.
 
 **Install, in this order:**
-1. Upload `telugubidda-home.zip` (v8.8) and `telugubidda-collab.zip` (v1.10) as in Step 7.
+1. Upload `telugubidda-home.zip` (v8.8) and `telugubidda-collab.zip` (v1.14) as in Step 7.
    With the new theme they draw inside its frame and stop loading Google Fonts.
 2. **Appearance → Themes → Add New → Upload Theme** → `telugubidda-theme.zip` → **Activate**.
    *Live Preview* first if you want to look before switching.
@@ -243,6 +243,32 @@ data changes.
   Google, faster first paint and nothing for Google to log about readers.
 - Colours, sizes and spacing live in `telugubidda-theme/assets/tokens.json`. After editing,
   run `python3 tools/design/build_tokens.py`. The app will read the same file.
+- **Telugu Bidda branding instead of WordPress** (collab plugin, `includes/brand.php`): the login page
+  shows the site logo and colours, and its logo links to the homepage. The W menu is gone from the
+  admin bar, the admin footer says తెలుగు బిడ్డ, emails come from "తెలుగు బిడ్డ" instead of "WordPress",
+  and the generator tag is gone from the page source. Admins keep the Help tab and the version number.
+- **Members write on the site, not in the WordPress dashboard** (collab plugin, `includes/write.php`):
+  `/rachana/` lists their pieces (చిత్తు ప్రతి, సమీక్షలో, మార్పులు కావాలి, ప్రచురితం), `/rachana/kotta/` is a new
+  piece, and `/rachana/<id>/` edits one. Formatting from WordPress's own editor (bold, italic, sub-heading,
+  quote, lists, links; the server keeps only those tags), poems typed line by line (Enter = new line, empty
+  line = new stanza), an optional photo (location data removed), a preview, and a copy kept on the device
+  while typing. Every piece goes to review as before.
+  The page uses the API `tb/v1/me/posts`, which the app will use too.
+  **Sending a piece back:** in the editor, the side box **సభ్యునికి గమనిక** takes a note. Tick *మార్పుల కోసం
+  సభ్యునికి తిరిగి పంపండి* and save: the piece becomes a draft, and the member gets the note by email and
+  sees it on their page. Editors and admins keep using the dashboard.
+- **Terms, credit and complaints** (collab plugin, `includes/terms.php`, all in Telugu):
+  - The first time an admin opens the dashboard after the update, two pages are created and published:
+    **నియమాలు, షరతులు** (`/terms-telugubidda/`) and **కాపీరైట్ & ఫిర్యాదులు** (`/copyright-telugubidda/`, with
+    the complaint form). Read them and edit as you like in **Pages**; they are not recreated.
+  - Every submission (members' page and guest form) asks **ఇది ఎవరి రచన?** (own / folk or classical / someone
+    else's, which needs the author and source) and a tick that the sender accepts the terms and is responsible.
+    The answer, the terms version and the time are stored on the post (`_tb_origin`, `_tb_terms`). Sign-up asks
+    for the same tick.
+  - Every post has a **ఫిర్యాదు చేయండి** link. Complaints appear under **ఫిర్యాదులు** in the dashboard (editors and
+    admins only), are emailed to the admin address, and the sender gets an acknowledgement. Move a complaint
+    to the trash once it is dealt with.
+  - Set the **ఫిర్యాదుల అధికారి** (grievance officer) name in **Settings → General**; it shows on the complaints page.
 
 **What the homepage shows at the top.** The top of the homepage picks one of three things, in this order:
 1. **A featured post.** In the post editor, the side box **హోమ్‌పేజీ పైభాగం** has a tick box and a

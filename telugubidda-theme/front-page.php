@@ -292,7 +292,7 @@ get_header();
       </div>
       <div class="tbt-row">
         <?php if (current_user_can('edit_posts')) : ?>
-          <a class="tbt-btn tbt-btn-gold" href="<?php echo esc_url(admin_url('post-new.php')); ?>">కొత్త రచన రాయండి</a>
+          <a class="tbt-btn tbt-btn-gold" href="<?php echo esc_url(tbt_write_url()); ?>">కొత్త రచన రాయండి</a>
         <?php elseif (!is_user_logged_in() && get_option('users_can_register')) : ?>
           <a class="tbt-btn tbt-btn-gold" href="<?php echo esc_url(wp_registration_url()); ?>">ఖాతా తెరవండి</a>
           <a class="tbt-btn tbt-btn-line" href="<?php echo esc_url($submit); ?>">ఖాతా లేకుండా పంపండి</a>

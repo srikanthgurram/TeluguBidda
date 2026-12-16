@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Telugu Bidda Collaboration
  * Description: Lets visitors contribute proverbs/poems/idioms/essays and ముగ్గులు photos (moderated), comment, like and share — turning telugubidda.in into a community. Members can sign up as Contributors and write in the full editor; every post still needs admin approval. Provides [telugubidda_submit] and [telugubidda_contributors]; adds like + share to posts, and members' voice recordings of poems (reviewed before they play). Pairs with the Telugu Bidda Home plugin.
- * Version: 1.10
+ * Version: 1.14
  * Author: telugubidda.in migration
  */
 
@@ -11,6 +11,9 @@ if (!defined('ABSPATH')) {
 }
 
 require_once __DIR__ . '/includes/voice.php';
+require_once __DIR__ . '/includes/brand.php';
+require_once __DIR__ . '/includes/terms.php';
+require_once __DIR__ . '/includes/write.php';
 
 /* ============================================================ config + helpers */
 
@@ -118,6 +121,8 @@ function tb_collab_submit_form() {
                 'email'  => 'సరైన ఇమెయిల్ చిరునామా ఇవ్వండి.',
                 'image'  => 'ఫొటో సరైనది కాదు (JPG/PNG/WEBP మాత్రమే, 5MB లోపు).',
                 'nonce'  => 'సెషన్ ముగిసింది. దయచేసి మళ్ళీ సమర్పించండి.',
+                'origin' => 'ఇది ఎవరి రచనో ఎంచుకోండి; వేరొకరి రచనకు రచయిత పేరు, మూలం రాయండి.',
+                'terms'  => 'పంపే ముందు నియమాలను అంగీకరించండి.',
             );
             $r = isset($_GET['tb_reason']) ? sanitize_key($_GET['tb_reason']) : '';
             $banner = '<div class="tbc-banner tbc-err">⚠ ' . esc_html(isset($msgs[$r]) ? $msgs[$r] : 'ఏదో తప్పు జరిగింది. మళ్ళీ ప్రయత్నించండి.') . '</div>';
@@ -168,7 +173,15 @@ function tb_collab_submit_form() {
           <textarea name="tb_meaning" class="tbc-input" rows="3"></textarea>
         </label>
 
-        <label class="tbc-label" data-show="padyam jatheeyam vyasam samethalu">మూలం (ఐచ్ఛికం)
+        <fieldset class="tbc-label tbc-origin" data-show="all" style="border:0;padding:0;margin:0">
+          <legend>ఇది ఎవరి రచన? *</legend>
+          <?php foreach (tb_terms_origins() as $ok => $o) : ?>
+            <label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0;font-weight:400"><input type="radio" name="tb_origin" value="<?php echo esc_attr($ok); ?>" required>
+              <span><strong><?php echo esc_html($o['label']); ?></strong><?php if ($o['help'] !== '') : ?><br><span class="tbc-hintline"><?php echo esc_html($o['help']); ?></span><?php endif; ?></span></label>
+          <?php endforeach; ?>
+        </fieldset>
+
+        <label class="tbc-label" data-show="all">మూలం / రచయిత <span class="tbc-hintline">(వేరొకరి రచనకు తప్పనిసరి: రచయిత, పుస్తకం లేదా లింక్)</span>
           <input type="text" name="tb_source" class="tbc-input" maxlength="200">
         </label>
 
@@ -197,6 +210,11 @@ function tb_collab_submit_form() {
         </label>
         <?php endif; ?>
 
+        <label class="tbc-label tbc-agree" data-show="all" style="display:flex;gap:10px;align-items:flex-start;font-weight:400;font-size:15px;line-height:1.7">
+          <input type="checkbox" name="tb_agree" value="1" required style="width:20px;height:20px;flex:none;margin-top:4px">
+          <span><?php echo tb_terms_agree_label(); // phpcs:ignore WordPress.Security.EscapeOutput -- fixed text with an escaped link ?></span>
+        </label>
+
         <button type="submit" class="tbc-btn">సమర్పించండి</button>
         <p class="tbc-note">మీ రచన మా బృందం సమీక్షించిన తర్వాత మీ పేరుతో ప్రచురితమవుతుంది.</p>
       </form>
@@ -214,18 +232,18 @@ function tb_collab_member_box() {
             return ''; // e.g. a subscriber: they can still use the form below
         }
         return '<div class="tbc-member">'
-             . '<div class="tbc-member-txt"><strong>పూర్తి ఎడిటర్‌తో రాయండి</strong>'
-             . '<span>శీర్షికలు, బోల్డ్, కోట్‌లు, జాబితాలతో వ్యాసాలు, కవితలు రాయండి. సమీక్ష తర్వాత ప్రచురితమవుతాయి.</span></div>'
+             . '<div class="tbc-member-txt"><strong>మీ పేజీలో రాయండి</strong>'
+             . '<span>సామెతలు, పద్యాలు, కవితలు, వ్యాసాలు, ముగ్గు ఫొటోలు రాసి పంపండి; మీ రచనలన్నీ ఒకే చోట చూసుకోండి. సమీక్ష తర్వాత ప్రచురితమవుతాయి.</span></div>'
              . '<div class="tbc-member-btns">'
-             . '<a class="tbc-btn tbc-btn-inline" href="' . esc_url(admin_url('post-new.php')) . '">✍ కొత్త రచన</a>'
-             . '<a class="tbc-btn-ghost" href="' . esc_url(admin_url('edit.php')) . '">నా రచనలు</a>'
+             . '<a class="tbc-btn tbc-btn-inline" href="' . esc_url(tb_write_url('new')) . '">✍ కొత్త రచన</a>'
+             . '<a class="tbc-btn-ghost" href="' . esc_url(tb_write_url()) . '">నా రచనలు</a>'
              . '</div></div>';
     }
 
-    $login = wp_login_url(admin_url('post-new.php'));
+    $login = wp_login_url(tb_write_url('new'));
     $html  = '<div class="tbc-member">'
            . '<div class="tbc-member-txt"><strong>సభ్యులుగా చేరండి</strong>'
-           . '<span>ఉచిత ఖాతాతో పూర్తి ఎడిటర్‌లో రాయండి, మీ రచనలన్నీ ఒకే చోట చూసుకోండి. ప్రతి రచన సమీక్ష తర్వాతే ప్రచురితమవుతుంది.</span></div>'
+           . '<span>ఉచిత ఖాతాతో మీ పేజీలో రాయండి, మీ రచనలన్నీ ఒకే చోట చూసుకోండి. ప్రతి రచన సమీక్ష తర్వాతే ప్రచురితమవుతుంది.</span></div>'
            . '<div class="tbc-member-btns">';
     if (get_option('users_can_register')) {
         $html .= '<a class="tbc-btn tbc-btn-inline" href="' . esc_url(wp_registration_url()) . '">ఖాతా తెరవండి</a>';
@@ -306,6 +324,11 @@ function tb_collab_handle() {
     if (!is_email($email)) {
         tb_collab_bounce('email');
     }
+    $origin = isset($_POST['tb_origin']) ? sanitize_key($_POST['tb_origin']) : '';
+    $terms  = tb_terms_check($origin, $source, !empty($_POST['tb_agree']));
+    if ($terms !== '') {
+        tb_collab_bounce(empty($_POST['tb_agree']) ? 'terms' : 'origin');
+    }
 
     // insert as pending first so we can attach an uploaded image to it.
     // The flag stops the "submitted for review" hook below from emailing twice.
@@ -351,9 +374,7 @@ function tb_collab_handle() {
     if ($meaning !== '') {
         $content .= '<h3>తాత్పర్యము</h3>' . "\n" . '<p>' . nl2br(esc_html(wp_strip_all_tags($meaning))) . '</p>' . "\n";
     }
-    if ($source !== '') {
-        $content .= '<p class="tb-source"><em>మూలం: ' . esc_html($source) . '</em></p>' . "\n";
-    }
+    $content .= tb_terms_credit_html($origin, $source);
 
     wp_update_post(array('ID' => $post_id, 'post_content' => $content));
 
@@ -371,6 +392,7 @@ function tb_collab_handle() {
         update_post_meta($post_id, '_tb_contributor_email', $email);
     }
     update_post_meta($post_id, '_tb_submitted_ip', tb_collab_ip());
+    tb_terms_record($post_id, $origin);
 
     set_transient($rk, $count + 1, HOUR_IN_SECONDS);
     tb_collab_flush();
@@ -488,7 +510,7 @@ function tb_collab_post_extras($content) {
         $extra .= '<p class="tbc-variant">💬 మీ ప్రాంతంలో ఈ సామెత ఎలా చెబుతారు? కింద కామెంట్‌లో పంచుకోండి.</p>';
     }
 
-    return $content . $extra . tb_collab_like_share_html($post_id);
+    return $content . $extra . tb_collab_like_share_html($post_id) . tb_report_link_html($post_id);
 }
 
 /* ============================================================ like + share */
@@ -712,7 +734,7 @@ function tb_collab_login_redirect($redirect_to, $requested, $user) {
 // The dashboard means nothing to a member: send them to their posts.
 add_action('load-index.php', function () {
     if (tb_collab_is_writer()) {
-        wp_safe_redirect(admin_url('edit.php'));
+        wp_safe_redirect(tb_write_url()); // members write on the site (includes/write.php)
         exit;
     }
 });
@@ -954,6 +976,9 @@ function tb_collab_dash_widget() {
     }
     wp_reset_postdata();
     echo '<p><a href="' . esc_url(admin_url('edit.php?post_status=pending&post_type=post')) . '">అన్నీ చూడండి →</a></p>';
+    $nr = (int) wp_count_posts('tb_report')->private;
+    echo '<p>⚑ ఫిర్యాదులు: <strong>' . $nr . '</strong>'
+       . ($nr ? ' · <a href="' . esc_url(admin_url('edit.php?post_type=tb_report')) . '">చూడండి →</a> (పరిష్కరించాక ట్రాష్‌లో వేయండి)' : '') . '</p>';
     $nv = (int) wp_count_posts('tb_voice')->pending;
     echo '<p>🎙 గొంతు రికార్డింగ్‌లు సమీక్షకు: <strong>' . $nv . '</strong>'
        . ($nv ? ' · <a href="' . esc_url(admin_url('edit.php?post_type=tb_voice&post_status=pending')) . '">వినండి →</a>' : '') . '</p>';

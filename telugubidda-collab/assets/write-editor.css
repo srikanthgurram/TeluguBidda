@@ -1,0 +1,9 @@
+/* Inside the editor box on /rachana/: the site's reading style. */
+body{margin:12px 14px;font-family:'Noto Serif Telugu','Mandali',serif;font-size:19px;line-height:1.85;color:#221C18;background:#fff}
+p{margin:0 0 .9em}
+h3{font-size:1.15em;margin:1em 0 .4em;font-weight:600}
+blockquote{margin:.6em 0;padding:.2em 0 .2em 14px;border-left:3px solid #E9C46A;color:#4D4540}
+ul,ol{margin:.4em 0 .9em;padding-left:1.4em}
+a{color:#9E1B1B}
+/* poems: Enter is a new line (shown tight), an empty line a new stanza */
+body.tbw-poem p{margin:0}

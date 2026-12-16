@@ -33,11 +33,11 @@ $submit    = home_url('/submit-telugubidda/');
         </form>
       </details>
       <?php if ($can_write) : ?>
-        <a class="tbt-link tbt-hide-sm" href="<?php echo esc_url(admin_url('edit.php')); ?>">నా రచనలు</a>
-        <a class="tbt-btn tbt-btn-primary tbt-cta" href="<?php echo esc_url(admin_url('post-new.php')); ?>"><?php echo tbt_icon('pen', 18); ?>కొత్త రచన</a>
+        <a class="tbt-link tbt-hide-sm" href="<?php echo esc_url(tbt_write_url('list')); ?>">నా రచనలు</a>
+        <a class="tbt-btn tbt-btn-primary tbt-cta" href="<?php echo esc_url(tbt_write_url()); ?>"><?php echo tbt_icon('pen', 18); ?>కొత్త రచన</a>
       <?php else : ?>
         <?php if (!$logged_in) : ?>
-          <a class="tbt-link" href="<?php echo esc_url(wp_login_url(admin_url('post-new.php'))); ?>">లాగిన్</a>
+          <a class="tbt-link" href="<?php echo esc_url(wp_login_url(tbt_write_url())); ?>">లాగిన్</a>
         <?php endif; ?>
         <a class="tbt-btn tbt-btn-primary tbt-cta" href="<?php echo esc_url($submit); ?>"><?php echo tbt_icon('pen', 18); ?>రచన పంపండి</a>
       <?php endif; ?>

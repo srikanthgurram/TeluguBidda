@@ -25,6 +25,7 @@ $page = function ($path, $label) {
     <nav aria-label="ఇంకా"><strong>ఇంకా</strong><?php echo $page('pillalu', 'పిల్లల కోసం') . $page('panchangam', 'పంచాంగం') . $cat('muggulu') . $cat('charitralo-eeroju'); ?></nav>
     <nav aria-label="సమాజం"><strong>సమాజం</strong><?php
       echo $page('submit-telugubidda', 'రచన పంపండి') . $page('contributors-telugubidda', 'మా సభ్యులు') . $page('aboutus', 'మా గురించి');
+      echo $page('terms-telugubidda', 'నియమాలు') . $page('copyright-telugubidda', 'కాపీరైట్ & ఫిర్యాదులు');
       if (get_privacy_policy_url()) {
           echo '<a href="' . esc_url(get_privacy_policy_url()) . '">గోప్యతా విధానం</a>';
       }

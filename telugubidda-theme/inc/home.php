@@ -92,11 +92,11 @@ function tbt_home_side_card() {
         }
       ?></p>
       <div class="tbt-row">
-        <a class="tbt-btn tbt-btn-primary" href="<?php echo esc_url(admin_url('post-new.php')); ?>"><?php echo tbt_icon('pen', 18); ?>కొత్త రచన</a>
+        <a class="tbt-btn tbt-btn-primary" href="<?php echo esc_url(tbt_write_url()); ?>"><?php echo tbt_icon('pen', 18); ?>కొత్త రచన</a>
         <?php if ($staff && $pending) : ?>
           <a class="tbt-link" href="<?php echo esc_url(admin_url('edit.php?post_status=pending&post_type=post')); ?>">సమీక్షించండి</a>
         <?php else : ?>
-          <a class="tbt-link" href="<?php echo esc_url(admin_url('edit.php')); ?>">నా రచనలు</a>
+          <a class="tbt-link" href="<?php echo esc_url(tbt_write_url('list')); ?>">నా రచనలు</a>
         <?php endif; ?>
       </div>
     </div>
