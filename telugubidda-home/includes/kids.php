@@ -189,7 +189,7 @@ function tb_kids_toolbar($audio = '', $player = '', $extra = '') {
       elseif ($audio) : ?>
         <audio class="tb-kd-audio" controls preload="none" src="<?php echo esc_url($audio); ?>"></audio>
       <?php else : ?>
-        <button type="button" class="tb-kd-btn tb-kd-voice-only" data-listen aria-pressed="false"><span aria-hidden="true">🔊</span> <span data-listen-t>వినండి</span></button>
+        <div class="tb-kd-voice-only" data-listen></div><?php // the player is built by the script: the device voice needs it anyway ?>
       <?php endif; ?>
       <button type="button" class="tb-kd-btn" data-roman aria-pressed="false"><span aria-hidden="true">Aa</span> English అక్షరాల్లో</button>
       <button type="button" class="tb-kd-btn" data-bigger aria-pressed="false"><span aria-hidden="true">అ+</span> పెద్ద అక్షరాలు</button>
@@ -787,7 +787,7 @@ function tb_kids_js() {
   document.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-say]') : null;
     if (!b) return;
-    stopAll(); stopReading();
+    stopAll(); pauseOthers(null);
     var on = document.querySelectorAll('.tb-kd-card.is-playing');
     for (var i = 0; i < on.length; i++) on[i].classList.remove('is-playing');
     b.classList.add('is-playing');
@@ -798,47 +798,241 @@ function tb_kids_js() {
     });
   });
 
-  // stories and poems: read aloud with the device voice, paragraph by paragraph
-  var reading = false, btn = null;
-  function setBtn(on) {
-    if (!btn) return;
-    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    var t = btn.querySelector('[data-listen-t]'); if (t) t.textContent = on ? 'ఆపండి' : 'వినండి';
+  /*
+   * Stories and poems: one player for a recording (a member's voice or an attached narration) and
+   * for the device voice. Where the listener stopped is kept on this device only, so a page the
+   * phone reloaded after the screen was locked carries on from there.
+   * A recording keeps playing with the screen locked and shows play / pause / ±10 s on the lock
+   * screen. The device voice cannot: browsers stop speech when the page goes to the background, so
+   * it pauses at the sentence it was on and the play button carries on from that sentence.
+   */
+  var players = [], RATES = [1, 0.75, 1.25], ms = navigator.mediaSession;
+  var STORE = 'tb-pl';
+  function positions() { try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch (e) { return {}; } }
+  function remember(k, v) {
+    try {
+      var m = positions(); delete m[k];
+      if (v) m[k] = v;
+      var keys = Object.keys(m); while (keys.length > 30) delete m[keys.shift()];
+      localStorage.setItem(STORE, JSON.stringify(m));
+    } catch (e) {}
   }
-  function stopReading() {
-    if (!reading) return;
-    reading = false; if (synth) synth.cancel(); setBtn(false);
-    var r = document.querySelectorAll('.is-reading');
-    for (var i = 0; i < r.length; i++) r[i].classList.remove('is-reading');
+  var rate = 1;
+  try { rate = parseFloat(localStorage.getItem('tb-pl-rate')) || 1; } catch (e) {}
+  if (RATES.indexOf(rate) < 0) rate = 1;
+  function pauseOthers(me) { players.forEach(function (p) { if (p !== me && p.playing()) p.pause(); }); }
+  function fmt(t) { t = Math.max(0, Math.floor(t || 0)); return Math.floor(t / 60) + ':' + ('0' + (t % 60)).slice(-2); }
+
+  var ICON = {
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>',
+    back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.3" font-size="7" font-weight="700" text-anchor="middle">10</text></svg>',
+    fwd: '<svg viewBox="0 0 24 24" aria-hidden="true"><path transform="matrix(-1 0 0 1 24 0)" d="M12 5V1L7 6l5 5V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/><text x="12" y="16.3" font-size="7" font-weight="700" text-anchor="middle">10</text></svg>',
+    prev: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>',
+    next: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>'
+  };
+  // the look, shared by both kinds; ctl = { play, pause, playing, seek(v), step(dir), rate() }
+  function makeUI(ctl, name, tts) {
+    var el = document.createElement('div');
+    el.className = 'tb-pl';
+    el.innerHTML =
+      '<button type="button" class="tb-pl-play" aria-label="వినండి">' + ICON.play + '</button>' +
+      '<div class="tb-pl-mid"><div class="tb-pl-top"><span class="tb-pl-name"></span><span class="tb-pl-time"></span></div>' +
+      '<input type="range" class="tb-pl-seek" min="0" max="0" step="1" value="0" disabled aria-label="ఎక్కడి నుంచి వినాలి"></div>' +
+      '<div class="tb-pl-acts">' +
+      '<button type="button" class="tb-pl-sm" data-d="-1" aria-label="' + (tts ? 'ముందటి పేరా' : '10 సెకన్లు వెనక్కి') + '">' + (tts ? ICON.prev : ICON.back) + '</button>' +
+      '<button type="button" class="tb-pl-sm" data-d="1" aria-label="' + (tts ? 'తర్వాతి పేరా' : '10 సెకన్లు ముందుకి') + '">' + (tts ? ICON.next : ICON.fwd) + '</button>' +
+      '<button type="button" class="tb-pl-sm tb-pl-rate" aria-label="వినే వేగం"></button></div>';
+    var q = function (s) { return el.querySelector(s); };
+    var btn = q('.tb-pl-play'), seek = q('.tb-pl-seek'), time = q('.tb-pl-time'), rb = q('.tb-pl-rate'), dragging = false;
+    q('.tb-pl-name').textContent = name;
+    btn.addEventListener('click', function () { if (ctl.playing()) ctl.pause(); else ctl.play(); });
+    [].forEach.call(el.querySelectorAll('[data-d]'), function (b) {
+      b.addEventListener('click', function () { ctl.step(+b.getAttribute('data-d')); });
+    });
+    seek.addEventListener('input', function () { dragging = true; ctl.preview && ctl.preview(+seek.value); });
+    seek.addEventListener('change', function () { dragging = false; ctl.seek(+seek.value); });
+    rb.addEventListener('click', function () {
+      rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
+      try { localStorage.setItem('tb-pl-rate', String(rate)); } catch (e) {}
+      players.forEach(function (p) { p.rate(); });
+    });
+    return {
+      el: el,
+      draw: function (on, value, max, text) {
+        btn.innerHTML = on ? ICON.pause : ICON.play;
+        btn.setAttribute('aria-label', on ? 'ఆపండి' : 'వినండి');
+        el.classList.toggle('is-on', on);
+        seek.disabled = !(max > 0);
+        seek.max = String(max || 0);
+        if (!dragging) seek.value = String(value || 0);
+        time.textContent = text;
+        rb.textContent = rate + '×';
+      },
+      label: function (t) { time.textContent = t; }
+    };
   }
+
+  // a recording: the page's <audio controls> becomes this player (without JS the plain one stays)
+  function audioPlayer(a) {
+    var ctl = {}, wantAt = 0, lastSave = 0;
+    var who = a.closest('[data-tbv-player]');
+    function key() { return 'a:' + a.src; }
+    function restore() { var s = positions()[key()]; wantAt = s && s.t > 3 ? s.t : 0; }
+    function save() { if (a.currentTime > 3 && !a.ended) remember(key(), { t: Math.floor(a.currentTime) }); }
+    function dur() { return isFinite(a.duration) ? a.duration : 0; }
+    function draw() {
+      var d = dur(), t = d ? a.currentTime : wantAt;
+      ui.draw(!a.paused, Math.floor(t), Math.floor(d), fmt(t) + ' / ' + (d ? fmt(d) : '–:––'));
+    }
+    function voiceName() {
+      if (!who) return '';
+      var s = who.querySelector('[data-tbv-pick]'), w = who.querySelector('.tbv-who');
+      return s ? s.options[s.selectedIndex].text : (w ? w.textContent : '');
+    }
+    function position() {
+      if (!ms || !ms.setPositionState || !dur()) return;
+      try { ms.setPositionState({ duration: dur(), playbackRate: a.playbackRate, position: Math.min(a.currentTime, dur()) }); } catch (e) {}
+    }
+    function lockScreen() { // what the phone shows on the lock screen and in its notification
+      if (!ms) return;
+      if (window.MediaMetadata) {
+        var h = document.querySelector('.tb-art-title'), img = document.querySelector('.tb-story-pic img'),
+            icon = document.querySelector('link[rel="apple-touch-icon"], link[rel~="icon"]'),
+            art = img ? (img.currentSrc || img.src) : (icon ? icon.href : '');
+        try {
+          ms.metadata = new MediaMetadata({ title: h ? h.textContent.trim() : document.title, artist: voiceName() || 'తెలుగుబిడ్డ', album: 'తెలుగుబిడ్డ', artwork: art ? [{ src: art }] : [] });
+        } catch (e) {}
+      }
+      var on = {
+        play: function () { ctl.play(); }, pause: function () { ctl.pause(); }, stop: function () { ctl.pause(); },
+        seekbackward: function (d) { jump(-((d && d.seekOffset) || 10)); },
+        seekforward: function (d) { jump((d && d.seekOffset) || 10); },
+        seekto: function (d) { if (d && isFinite(d.seekTime)) { a.currentTime = d.seekTime; position(); } }
+      };
+      Object.keys(on).forEach(function (k) { try { ms.setActionHandler(k, on[k]); } catch (e) {} });
+      position();
+    }
+    function jump(s) { if (dur()) { a.currentTime = Math.max(0, Math.min(dur() - 0.5, a.currentTime + s)); position(); } }
+    ctl.play = function () { a.playbackRate = rate; var p = a.play(); if (p && p.catch) p.catch(function () {}); };
+    ctl.pause = function () { a.pause(); };
+    ctl.playing = function () { return !a.paused && !a.ended; };
+    ctl.seek = function (v) { if (dur()) { a.currentTime = v; position(); } draw(); };
+    ctl.preview = function (v) { ui.label(fmt(v) + ' / ' + fmt(dur())); };
+    ctl.step = function (d) { jump(d * 10); draw(); };
+    ctl.rate = function () { a.playbackRate = rate; a.defaultPlaybackRate = rate; draw(); position(); };
+
+    var ui = makeUI(ctl, who ? '' : 'వినండి', false);
+    a.removeAttribute('controls'); a.hidden = true;
+    a.parentNode.insertBefore(ui.el, a.nextSibling);
+    if (who) who.classList.add('has-pl');
+    a.defaultPlaybackRate = rate;
+    restore();
+    a.addEventListener('emptied', function () { restore(); draw(); }); // another voice picked
+    a.addEventListener('loadedmetadata', function () {
+      if (wantAt && wantAt < dur() - 3) a.currentTime = wantAt;
+      wantAt = 0; a.playbackRate = rate; draw();
+    });
+    a.addEventListener('play', function () { pauseOthers(ctl); stopAll(); lockScreen(); if (ms) ms.playbackState = 'playing'; draw(); });
+    a.addEventListener('pause', function () { save(); if (ms) ms.playbackState = 'paused'; draw(); });
+    a.addEventListener('timeupdate', function () {
+      draw();
+      var now = Date.now(); if (now - lastSave > 5000) { lastSave = now; save(); }
+    });
+    a.addEventListener('seeked', draw);
+    a.addEventListener('ended', function () { remember(key(), null); a.currentTime = 0; draw(); });
+    window.addEventListener('pagehide', save);
+    players.push(ctl);
+    draw();
+  }
+
+  // the device voice, sentence by sentence, marking the paragraph being read
   function chunks(t) {
     var parts = t.replace(/\s+/g, ' ').split(/([.!?।॥]+\s)/), out = [], s = '';
     for (var i = 0; i < parts.length; i++) { s += parts[i]; if (i % 2 === 1 || i === parts.length - 1) { if (s.trim()) out.push(s.trim()); s = ''; } }
     return out;
   }
-  document.addEventListener('click', function (e) {
-    var b = e.target.closest ? e.target.closest('[data-listen]') : null;
-    if (!b) return;
-    if (reading) { stopReading(); return; }
-    if (!voice) { hint(); return; }
-    if (roman) toggleRoman();
-    btn = b; reading = true; setBtn(true); stopAll();
-    var paras = [].slice.call(document.querySelectorAll('.tb-art-title, .tb-prose p, .tb-prose li, .tb-prose h2, .tb-prose h3, .tb-kd-box p, .tb-kd-box li'));
-    var i = 0;
-    (function next() {
-      if (!reading) return;
-      if (i > 0) paras[i - 1].classList.remove('is-reading');
-      if (i >= paras.length) { stopReading(); return; }
-      var p = paras[i++], list = chunks(p.textContent || ''), j = 0;
-      if (!list.length) { next(); return; }
-      p.classList.add('is-reading');
-      (function say() {
-        if (!reading) return;
-        if (j >= list.length) { next(); return; }
-        speak(list[j++], say);
-      })();
-    })();
-  });
+  function ttsPlayer(host) {
+    var ctl = { tts: true }, items = [], paras = [], idx = 0, on = false, gen = 0, utter = null, shown = null;
+    var key = 't:' + location.pathname;
+    [].forEach.call(document.querySelectorAll('.tb-art-title, .tb-prose p, .tb-prose li, .tb-prose h2, .tb-prose h3, .tb-kd-box p, .tb-kd-box li'), function (p) {
+      var list = chunks(p.textContent || '');
+      if (!list.length) return;
+      paras.push(items.length);
+      list.forEach(function (t) { items.push({ p: p, t: t, n: paras.length }); });
+    });
+    if (!items.length) { host.parentNode.removeChild(host); return; }
+    var s = positions()[key];
+    if (s && s.i > 0 && s.i < items.length) idx = s.i;
+
+    function mark() {
+      var p = items[idx] && items[idx].p;
+      if (p === shown) return;
+      if (shown) shown.classList.remove('is-reading');
+      shown = p || null;
+      if (!shown || !on) return;
+      shown.classList.add('is-reading');
+      var r = shown.getBoundingClientRect();
+      if (r.top < 70 || r.bottom > window.innerHeight - 20) shown.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    function draw() {
+      var n = items[Math.min(idx, items.length - 1)].n;
+      ui.draw(on, idx, items.length - 1, 'పేరా ' + n + ' / ' + paras.length);
+    }
+    function save() { remember(key, idx > 0 ? { i: idx } : null); }
+    function speakNow() {
+      var my = ++gen;
+      if (idx >= items.length) { finish(); return; }
+      mark(); draw();
+      var u = utter = new SpeechSynthesisUtterance(items[idx].t);
+      u.voice = voice; u.lang = voice.lang; u.rate = 0.8 * rate;
+      u.onend = function () { if (my !== gen || !on) return; idx++; if (idx % 4 === 0) save(); speakNow(); };
+      u.onerror = function () { if (my !== gen || !on) return; ctl.pause(); }; // cut off (a call, the screen locked): keep the place
+      synth.speak(u);
+    }
+    function finish() {
+      on = false; gen++; idx = 0; remember(key, null);
+      if (shown) shown.classList.remove('is-reading'); shown = null;
+      draw();
+    }
+    function restart() { if (on) { gen++; synth.cancel(); speakNow(); } else { if (shown) shown.classList.remove('is-reading'); shown = null; save(); draw(); } }
+    ctl.play = function () {
+      if (!voice) { hint(); return; }
+      if (roman) toggleRoman();
+      pauseOthers(ctl); stopAll();
+      if (idx >= items.length) idx = 0;
+      on = true; synth.cancel(); speakNow();
+    };
+    ctl.pause = function () {
+      if (!on) return;
+      on = false; gen++; synth.cancel(); save(); draw(); // the marked paragraph stays: that is where it carries on
+    };
+    ctl.playing = function () { return on; };
+    ctl.seek = function (v) { idx = Math.max(0, Math.min(items.length - 1, v)); restart(); };
+    ctl.preview = function (v) { var it = items[Math.max(0, Math.min(items.length - 1, v))]; ui.label('పేరా ' + it.n + ' / ' + paras.length); };
+    ctl.step = function (d) {
+      var p = items[Math.min(idx, items.length - 1)].n - 1, start = paras[p];
+      if (d < 0) idx = (idx > start || p === 0) ? start : paras[p - 1]; // like a music player: back once = start of this one
+      else if (p + 1 < paras.length) idx = paras[p + 1];
+      else return;
+      restart();
+    };
+    ctl.rate = function () { if (on) { gen++; synth.cancel(); speakNow(); } else draw(); };
+
+    var ui = makeUI(ctl, 'వినండి · ఫోన్ గొంతులో', true);
+    ui.el.classList.add('tb-kd-voice-only');
+    host.parentNode.replaceChild(ui.el, host);
+    // the browser stops speech when the page goes to the background (screen locked, another app):
+    // pause on our side too, so play carries on from this sentence instead of the top
+    document.addEventListener('visibilitychange', function () { if (document.hidden) ctl.pause(); });
+    window.addEventListener('pagehide', function () { ctl.pause(); });
+    players.push(ctl);
+    draw();
+  }
+
+  [].forEach.call(document.querySelectorAll('.tb-kd-bar audio'), audioPlayer);
+  var listenHost = document.querySelector('[data-listen]');
+  if (listenHost && synth) ttsPlayer(listenHost);
 
   // English letters: show the Telugu text in Roman letters (and back)
   var V = {'అ':'a','ఆ':'aa','ఇ':'i','ఈ':'ee','ఉ':'u','ఊ':'oo','ఋ':'ru','ౠ':'roo','ఎ':'e','ఏ':'ē','ఐ':'ai','ఒ':'o','ఓ':'ō','ఔ':'au'};
@@ -883,7 +1077,7 @@ function tb_kids_js() {
   }
   document.addEventListener('click', function (e) {
     var b = e.target.closest ? e.target.closest('[data-roman]') : null;
-    if (b) { stopReading(); toggleRoman(); }
+    if (b) { players.forEach(function (p) { if (p.tts) p.pause(); }); toggleRoman(); }
   });
 
   // bigger text, remembered on this device only
@@ -900,7 +1094,7 @@ function tb_kids_js() {
     applyBig(on);
     try { localStorage.setItem('tb-kd-big', on ? '1' : '0'); } catch (e2) {}
   });
-  window.addEventListener('pagehide', function () { stopAll(); stopReading(); });
+  window.addEventListener('pagehide', stopAll);
 })();
 </script>
 JS;
@@ -941,6 +1135,24 @@ function tb_kids_css() {
 /* stories and poems */
 .tb-kd-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 20px}
 .tb-kd-audio{height:44px;max-width:100%;flex:1 1 280px}
+/* the listen player (built by the script from the <audio> or for the device voice) */
+.tb-pl{flex:1 1 100%;display:flex;align-items:center;gap:12px;background:#fdf6e3;border:1px solid #f0dfae;border-radius:18px;padding:10px 12px}
+.tb-kd-has-voice .tb-pl.tb-kd-voice-only{display:flex}
+.tb-pl-play{flex:none;width:54px;height:54px;border-radius:50%;border:0;background:#b22222;color:#fff;display:grid;place-items:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+.tb-pl-play:hover{background:#8f1b1b}
+.tb-pl svg{width:26px;height:26px;fill:currentColor}
+.tb-pl-mid{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tb-pl-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14.5px}
+.tb-pl-name{font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-pl-time{color:var(--ink2);font-variant-numeric:tabular-nums;white-space:nowrap;margin-left:auto}
+.tb-pl-seek{width:100%;margin:2px 0;min-height:30px;accent-color:#b22222;cursor:pointer}
+.tb-pl-seek:disabled{opacity:.45;cursor:default}
+.tb-pl-acts{display:flex;align-items:center;gap:6px;flex:none}
+.tb-pl-sm{font:inherit;font-size:14px;font-weight:700;width:44px;height:44px;border-radius:50%;border:1px solid #e6cf8e;background:#fff;color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+.tb-pl-sm svg{width:22px;height:22px}
+.tb-pl-sm svg text{fill:currentColor;font-family:system-ui,sans-serif}
+.tb-pl-play:focus-visible,.tb-pl-sm:focus-visible,.tb-pl-seek:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media(max-width:560px){.tb-pl{flex-wrap:wrap}.tb-pl-mid{flex:1 1 calc(100% - 70px)}.tb-pl-acts{flex:1 1 100%;justify-content:center;gap:18px}}
 .tb-kd-btn{font:inherit;font-size:15px;font-weight:600;display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid #ddd5ca;background:#fff;color:var(--ink);cursor:pointer}
 .tb-kd-btn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 .tb-kd-voice-only{display:none}

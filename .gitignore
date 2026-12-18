@@ -29,3 +29,7 @@ content/kids-stories/*-drafts.xml
 .env.*
 wp-config.php
 .claude/settings.local.json
+
+# --- Voice copying (tools/tts/clone.py): a person's voice and what is made from it stay on this computer ---
+tools/tts/voices/
+tools/tts/out/

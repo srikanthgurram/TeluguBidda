@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Telugu Bidda Collaboration
  * Description: Lets visitors contribute proverbs/poems/idioms/essays and ముగ్గులు photos (moderated), comment, like and share — turning telugubidda.in into a community. Members can sign up as Contributors and write in the full editor; every post still needs admin approval. Provides [telugubidda_submit] and [telugubidda_contributors]; adds like + share to posts, and members' voice recordings of poems (reviewed before they play). Pairs with the Telugu Bidda Home plugin.
- * Version: 1.14
+ * Version: 1.15
  * Author: telugubidda.in migration
  */
 

@@ -227,7 +227,7 @@ panchangam pages keep their current layouts in the new fonts and colours. Their 
 redesigns come next, one template at a time.
 
 **Install, in this order:**
-1. Upload `telugubidda-home.zip` (v8.8) and `telugubidda-collab.zip` (v1.14) as in Step 7.
+1. Upload `telugubidda-home.zip` (v8.10) and `telugubidda-collab.zip` (v1.15) as in Step 7.
    With the new theme they draw inside its frame and stop loading Google Fonts.
 2. **Appearance → Themes → Add New → Upload Theme** → `telugubidda-theme.zip` → **Activate**.
    *Live Preview* first if you want to look before switching.
@@ -282,6 +282,16 @@ data changes.
 On days 1 and 2, the proverb moves to a small card beside the main item. Everyone sees the same thing
 on the same day, which keeps the page cached and fast; it changes at midnight or as soon as you save
 a feature.
+
+**Search engines and AI search** (home plugin, `includes/seo.php`):
+- Every public page says it is in Telugu (`lang="te"`, `og:locale te_IN`, `inLanguage: te` in the structured
+  data). The dashboard stays in English.
+- Tag pages are not indexed and are left out of the sitemap. Author pages are switched off and redirect to
+  the homepage. These are Yoast's own settings, fixed in code, so changing them in Yoast's screens has no effect;
+  to change them, edit `includes/seo.php`.
+- Author account addresses don't leak through `?author=N`, the public users API, embed data or the author's
+  Gravatar in structured data.
+- Submit one sitemap in Google Search Console: `https://telugubidda.in/sitemap_index.xml`.
 
 ## After it's live
 

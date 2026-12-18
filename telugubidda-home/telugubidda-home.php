@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Telugu Bidda Home
  * Description: Community-first homepage for telugubidda.in — a live feed of members' new writings and comments, today's proverb/poem/idiom, "on this day", seasonal banners, category picks that change daily, a daily featured personality, ముగ్గులు gallery, search and a "surprise me" button. Also draws category, tag, search and post pages in the same design (switch: Settings → Reading). Provides [telugubidda_home]; on activation it builds the homepage + nav menu automatically.
- * Version: 8.8
+ * Version: 8.10
  * Author: telugubidda.in migration
  */
 
@@ -17,6 +17,7 @@ require_once __DIR__ . '/includes/templates.php';
 require_once __DIR__ . '/includes/kids.php';
 require_once __DIR__ . '/includes/pwa.php';
 require_once __DIR__ . '/includes/featured.php';
+require_once __DIR__ . '/includes/seo.php';
 
 /* ------------------------------------------------------------------ config */
 
